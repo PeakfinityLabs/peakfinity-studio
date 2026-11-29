@@ -822,8 +822,8 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
         </div>
 
         {/* ─── Generator panel (Create / Animate / Edit / Extend) ─── */}
-        <Card className="h-fit lg:sticky lg:top-20">
-          <CardContent className="space-y-4 pt-4">
+        <Card className="h-fit lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)]">
+          <CardContent className="space-y-4 overflow-y-auto pt-4">
             <div
               className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1"
               role="tablist"
@@ -1084,7 +1084,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
                   <p className="text-xs text-muted-foreground">
                     {ingredients.length
                       ? `${ingredients.length} image${ingredients.length === 1 ? "" : "s"} attached`
-                      : `Optional — product, logo or location shots, up to ${maxIngredients}.`}
+                      : "Optional — product, logo or location shots."}
                   </p>
                 )}
               </div>
@@ -1160,6 +1160,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
               {project.aspectRatio} · 720p (set by the project) · Getting errors? Switch server and try again.
             </p>
 
+            <div className="sticky bottom-0 -mx-4 space-y-2 border-t bg-card px-4 py-3">
             <Button
               size="lg"
               className="w-full"
@@ -1176,6 +1177,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
                     ? `Omni Flash 1.1 on fal · $0.10/s ($${(Number(duration) * 0.1).toFixed(2)} for ${duration}s)`
                     : `${OMNI_VERSION_INFO[version].label} · $${(omniCostCents(version, Number(duration)) / 100).toFixed(2)} for ${duration}s`) }
             </p>
+            </div>
           </CardContent>
         </Card>
       </div>
