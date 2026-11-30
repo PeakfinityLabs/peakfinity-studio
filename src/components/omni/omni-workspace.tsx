@@ -18,6 +18,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ReferenceUploader } from "@/components/studio/reference-uploader";
+import { pillStyle, useSlidingPill } from "@/components/ui/sliding-pill";
 import { Trash2Icon } from "lucide-react";
 import { type AvatarRow, NewAvatarDialog, useAvatars } from "@/components/omni/avatar-library";
 import { ClipEditor } from "@/components/omni/clip-editor";
@@ -98,6 +99,9 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
     if (saved && (OMNI_VERSIONS as readonly string[]).includes(saved)) setVersion(saved as OmniVersion);
   }, []);
   const durations = omniDurations(version);
+  // Animated indicator for the mode tabs (slides between Create/Animate/Edit/Extend).
+  const [modeHover, setModeHover] = useState(-1);
+  const modePills = useSlidingPill(OMNI_MODES.indexOf(mode), modeHover, project !== null);
   // 1.2 only runs on Server 1; drop back to 10s if the model goes back to 1.1.
   useEffect(() => {
     if (version !== "1.1" && server === "2") setServer("1");
@@ -674,7 +678,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
                   accept="video/*"
                   multiple
                   disabled={uploading}
-                  className="text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-sm file:text-foreground"
+                  className="w-auto max-w-56 text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-sm file:text-foreground"
                   onChange={(e) => {
                     const files = Array.from(e.target.files ?? []);
                     e.target.value = "";
@@ -710,9 +714,12 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
                   Nothing yet — use the panel to create your first scene.
                 </p>
               ) : (
-                <ul className="divide-y">
+                <ul className="divide-y divide-border/60">
                   {generations.map((g) => (
-                    <li key={g.id} className="flex items-center gap-3 py-2.5">
+                    <li
+                      key={g.id}
+                      className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-accent/40"
+                    >
                       <div
                         className={cn(
                           "flex shrink-0 items-center justify-center overflow-hidden rounded bg-muted",
@@ -822,25 +829,39 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
         </div>
 
         {/* ─── Generator panel (Create / Animate / Edit / Extend) ─── */}
-        <Card className="h-fit lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)]">
+        <Card
+          className="h-fit lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)]"
+          onKeyDown={(e) => {
+            // ⌘/Ctrl+Enter submits from anywhere in the panel (same guards as the button).
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !submitting && !missing) {
+              e.preventDefault();
+              void generate();
+            }
+          }}
+        >
           <CardContent className="space-y-4 overflow-y-auto pt-4">
             <div
-              className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1"
+              ref={modePills.containerRef}
+              onMouseLeave={() => setModeHover(-1)}
+              className="relative grid grid-cols-4 gap-1 rounded-lg bg-muted p-1"
               role="tablist"
               aria-label="Generation mode"
             >
-              {OMNI_MODES.map((m) => (
+              <span aria-hidden className="nav-pill nav-pill-hover" style={pillStyle(modePills.hover)} />
+              <span aria-hidden className="nav-pill nav-pill-tab" style={pillStyle(modePills.active)} />
+              {OMNI_MODES.map((m, i) => (
                 <button
                   key={m}
+                  ref={modePills.itemRef(i)}
                   type="button"
                   role="tab"
                   aria-selected={mode === m}
+                  onMouseEnter={() => setModeHover(i)}
+                  onFocus={() => setModeHover(i)}
                   onClick={() => setMode(m)}
                   className={cn(
-                    "rounded-md py-1.5 text-sm font-medium transition-colors",
-                    mode === m
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
+                    "relative z-10 rounded-md py-1.5 text-sm font-medium transition-colors",
+                    mode === m ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {OMNI_MODE_INFO[m].label}
@@ -849,6 +870,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
             </div>
             <p className="text-xs text-muted-foreground">{OMNI_MODE_INFO[mode].help}</p>
 
+            <div key={mode} className="omni-swap space-y-4">
             {mode === "create" && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -886,7 +908,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
                       return (
                         <span
                           key={id}
-                          className="flex items-center gap-1.5 rounded-full border bg-card py-0.5 pr-1 pl-0.5"
+                          className="flex items-center gap-1.5 rounded-full border border-border bg-card/70 py-0.5 pr-1.5 pl-0.5"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={a.imageUrl} alt="" className="size-6 rounded-full object-cover" />
@@ -895,7 +917,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
                             type="button"
                             aria-label={`Remove ${a.name}`}
                             onClick={() => chooseAvatars(avatarIds.filter((x) => x !== id))}
-                            className="text-muted-foreground transition-colors hover:text-foreground"
+                            className="grid size-4 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                           >
                             ×
                           </button>
@@ -1034,6 +1056,8 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
               </div>
             )}
 
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="omniPrompt">Prompt</Label>
               <Textarea
@@ -1091,74 +1115,109 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
             )}
 
             <div className="space-y-1.5">
-              <Label>Model</Label>
-              <Select
-                value={version}
-                onValueChange={(v) => {
-                  if (!v || !(OMNI_VERSIONS as readonly string[]).includes(v)) return;
-                  setVersion(v as OmniVersion);
-                  try {
-                    localStorage.setItem("omni-model", v);
-                  } catch {
-                    // private mode — still applies for this session
-                  }
-                }}
-              >
-                <SelectTrigger className="w-full" aria-label="Omni model">
-                  <SelectValue>{OMNI_VERSION_INFO[version].label}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {OMNI_VERSIONS.map((v) => (
-                    <SelectItem key={v} value={v}>
-                      {OMNI_VERSION_INFO[v].label} — {OMNI_VERSION_INFO[v].help}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Duration</Label>
-                <Select value={duration} onValueChange={(v) => v && setDuration(v)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue>{duration}s</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {durations.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {d}s
-                      </SelectItem>
+              <div className="omni-settings">
+                <div className="omni-setting">
+                  <span id="omniModelLabel" className="omni-setting-label">
+                    Model
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-labelledby="omniModelLabel"
+                    className="omni-seg grid grid-cols-3"
+                  >
+                    {OMNI_VERSIONS.map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        role="radio"
+                        aria-checked={version === v}
+                        title={OMNI_VERSION_INFO[v].help}
+                        onClick={() => {
+                          setVersion(v);
+                          try {
+                            localStorage.setItem("omni-model", v);
+                          } catch {
+                            // private mode — still applies for this session
+                          }
+                        }}
+                        className="omni-seg-btn flex-col"
+                      >
+                        <span>{OMNI_VERSION_INFO[v].label.replace("Omni ", "")}</span>
+                        <span className="omni-seg-sub">
+                          {v === "1.2vp"
+                            ? "$0.32 flat"
+                            : `$${(omniCostCents(v, Number(duration) || 8) / 100).toFixed(2)}`}
+                        </span>
+                      </button>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </div>
+                </div>
+                <div className="omni-setting">
+                  <span id="omniDurationLabel" className="omni-setting-label">
+                    Duration
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-labelledby="omniDurationLabel"
+                    className="omni-seg grid"
+                    style={{ gridTemplateColumns: `repeat(${durations.length}, minmax(0, 1fr))` }}
+                  >
+                    {durations.map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        role="radio"
+                        aria-checked={duration === d}
+                        onClick={() => setDuration(d)}
+                        className="omni-seg-btn"
+                      >
+                        {d}s
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="omni-setting">
+                  <span id="omniServerLabel" className="omni-setting-label">
+                    Server
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-labelledby="omniServerLabel"
+                    className="omni-seg grid grid-cols-2"
+                  >
+                    {(["1", "2"] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        role="radio"
+                        aria-checked={server === s}
+                        disabled={s === "2" && version !== "1.1"}
+                        title={
+                          s === "2" && version !== "1.1" ? "Server 2 runs Omni 1.1 only" : undefined
+                        }
+                        onClick={() => {
+                          setServer(s);
+                          try {
+                            localStorage.setItem("omni-server", s);
+                          } catch {
+                            // private mode — still applies for this session
+                          }
+                        }}
+                        className="omni-seg-btn"
+                      >
+                        Server {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label>Server</Label>
-                <Select
-                  value={server}
-                  onValueChange={(v) => {
-                    if (v !== "1" && v !== "2") return;
-                    setServer(v);
-                    try {
-                      localStorage.setItem("omni-server", v);
-                    } catch {
-                      // private mode — still applies for this session
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-full" aria-label="Server" disabled={version !== "1.1"}>
-                    <SelectValue>{server === "2" ? "Server 2" : "Server 1"}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="1">Server 1</SelectItem>
-                    <SelectItem value="2">Server 2</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                {OMNI_VERSION_INFO[version].help}
+                <br />
+                {project.aspectRatio} · 720p (set by the project) · Getting errors? Switch server
+                and try again.
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {project.aspectRatio} · 720p (set by the project) · Getting errors? Switch server and try again.
-            </p>
 
             <div className="sticky bottom-0 -mx-4 space-y-2 border-t bg-card px-4 py-3">
             <Button
@@ -1168,6 +1227,11 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
               onClick={() => void generate()}
             >
               {submitting ? "Submitting…" : "Generate"}
+              {!submitting && (
+                <kbd className="ml-1.5 rounded border border-current/25 px-1 font-sans text-[10px] leading-4 opacity-55">
+                  ⌘↵
+                </kbd>
+              )}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
               {missing ??

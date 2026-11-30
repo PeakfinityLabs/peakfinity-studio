@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GenerateForm } from "@/components/studio/generate-form";
-import { ModelGlyph } from "@/components/studio/model-glyph";
+import { MODEL_ACCENT, ModelGlyph } from "@/components/studio/model-glyph";
 import { isModelSlug, MODELS } from "@/lib/models/registry";
 import { getSessionUser } from "@/lib/authz";
 import { prisma } from "@/lib/db";
@@ -44,8 +44,11 @@ export default async function ModelStudioPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start gap-4">
-        <ModelGlyph slug={slug} className="h-12 w-12 shrink-0" />
+      <div
+        className="studio-hero flex items-start gap-4"
+        style={{ "--tint": MODEL_ACCENT[def.type] } as React.CSSProperties}
+      >
+        <ModelGlyph slug={slug} className="glass-glyph studio-hero-glyph h-12 w-12 shrink-0" />
         <div className="min-w-0">
           <p className="label-mono mb-1.5">{def.type === "VIDEO" ? "Video model" : "Image model"}</p>
           <h1 className="text-display text-2xl">{def.label}</h1>
@@ -55,7 +58,7 @@ export default async function ModelStudioPage({
           href="/studio"
           className="ml-auto shrink-0 rounded-full border bg-card/60 px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
-          ← All models
+          ← Studio
         </Link>
       </div>
       <GenerateForm slug={slug} initialParams={initialParams} initialVoice={initialVoice} />

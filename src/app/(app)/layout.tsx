@@ -46,12 +46,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-6 px-4">
-          <Wordmark />
-          <div className="ml-2">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-4 px-4">
+          <div className="shrink-0">
+            <Wordmark />
+          </div>
+          <div className="ml-2 min-w-0 flex-1">
             <MainNav isAdmin={isAdmin} showTracker={trackerCaps(me).tier !== "editor"} pendingCount={pendingCount} />
           </div>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <ThemeToggle />
             <DropdownMenu>
               <DropdownMenuTrigger

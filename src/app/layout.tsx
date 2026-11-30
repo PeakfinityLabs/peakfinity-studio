@@ -3,7 +3,7 @@ import { Geist, Geist_Mono, Sora } from "next/font/google";
 import "./globals.css";
 
 // Applies the saved theme (see components/app/theme-toggle.tsx) before first paint — no flash.
-const themeInitScript = `try{if(localStorage.getItem("studio-theme")==="jarvis")document.documentElement.dataset.theme="jarvis"}catch(e){}`;
+const themeInitScript = `try{var t=localStorage.getItem("studio-theme");if(t==="jarvis"||t==="glass")document.documentElement.dataset.theme=t}catch(e){}`;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -34,15 +34,15 @@ export default function RootLayout({
 }>) {
   return (
     // suppressHydrationWarning: the init script may set data-theme before React hydrates.
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} ${sora.variable}`}
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} ${sora.variable} grain antialiased`}
-      >
-        {children}
-      </body>
+      <body className="grain antialiased">{children}</body>
     </html>
   );
 }

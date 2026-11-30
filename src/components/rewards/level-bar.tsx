@@ -47,7 +47,7 @@ export function LevelBar({ progress, href }: { progress: Progress; href?: string
             {canPrestige ? "MAX" : `${into}/${needed} XP`}
           </span>
         </span>
-        <span className="relative block h-1.5 w-40 overflow-hidden rounded-full bg-foreground/10 ring-1 ring-foreground/5 sm:w-48">
+        <span className="xp-track relative block h-1.5 w-40 overflow-hidden rounded-full bg-foreground/10 ring-1 ring-foreground/5 sm:w-48">
           <span
             className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 ease-out"
             style={{

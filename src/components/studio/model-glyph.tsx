@@ -1,6 +1,13 @@
 import { cn } from "@/lib/utils";
 import type { ModelSlug } from "@/lib/models/registry";
 
+/** Glass theme only: RGB accent per category (card glow, glyph tile, rail). */
+export const MODEL_ACCENT: Record<string, string> = {
+  IMAGE: "236 176 122",
+  VIDEO: "150 152 255",
+  WORKSPACE: "126 224 192",
+};
+
 /**
  * Distinct monochrome geometric mark per model, on an elevated tile.
  * Purely decorative — gives each model card a visual identity within the
