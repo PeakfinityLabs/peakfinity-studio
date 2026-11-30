@@ -10,8 +10,10 @@ import { mapHeaders, parseCsv } from "@/lib/creative-csv";
  * already Ready then is marked `preexisting` and never counts. After that, a
  * row counts from the moment a sync first sees it Ready.
  */
+// "FINAL - Creative Tracking Link". A copy of the previous sheet with the same tab
+// ids, so its rows keep their sync keys and approval history.
 export const SHEET_ID =
-  process.env.REWARDS_SHEET_ID ?? "18vGc95jiYX7qa2d2Siv-bnOLnEYsED9XSuISd4deKnw";
+  process.env.REWARDS_SHEET_ID ?? "1dbaQ7vLatDh_o7V0lkaIgSGTLau-AFj_tC6AMDrcMh0";
 
 export const WEEKLY = { approvals: 15, cashCents: 5000, points: 10 } as const;
 export const MONTHLY = { approvals: 60, cashCents: 15000, points: 0 } as const;
