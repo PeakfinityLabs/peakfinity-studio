@@ -17,7 +17,7 @@ export function ModelGlyph({
   slug,
   className,
 }: {
-  slug: ModelSlug | "omni-zone";
+  slug: ModelSlug | "omni-zone" | "overlays";
   className?: string;
 }) {
   return (
@@ -34,7 +34,7 @@ export function ModelGlyph({
   );
 }
 
-const glyphs: Record<ModelSlug | "omni-zone", React.ReactNode> = {
+const glyphs: Record<ModelSlug | "omni-zone" | "overlays", React.ReactNode> = {
   // Nano Banana 2 — concentric aperture
   "nano-banana-2": (
     <>
@@ -82,6 +82,13 @@ const glyphs: Record<ModelSlug | "omni-zone", React.ReactNode> = {
       <rect x="9" y="7" width="6" height="10" rx="1.5" fill="currentColor" opacity="0.35" stroke="currentColor" strokeWidth="1.6" />
       <rect x="15" y="7" width="6" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
       <circle cx="12" cy="4" r="1.4" fill="currentColor" />
+    </>
+  ),
+  // Overlay Studio — a proof card with a bar chart
+  overlays: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8 15v-3M12 15V9M16 15v-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </>
   ),
 };
