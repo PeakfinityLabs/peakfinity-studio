@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Sora } from "next/font/google";
 import "./globals.css";
 
-// Applies the saved theme (see components/app/theme-toggle.tsx) before first paint — no flash.
-const themeInitScript = `try{var t=localStorage.getItem("studio-theme");if(t==="jarvis"||t==="glass")document.documentElement.dataset.theme=t}catch(e){}`;
+// Applies the theme (see components/app/theme-toggle.tsx) before first paint — no flash.
+// Glass is the default; only an explicit Studio pick ("default") or Jarvis opts out.
+// A bare "studio" was saved by the old two-way switch, before Glass existed, so it
+// falls through to Glass like a first visit.
+const themeInitScript = `(function(){var t;try{t=localStorage.getItem("studio-theme")}catch(e){}if(t!=="default")document.documentElement.dataset.theme=t==="jarvis"?"jarvis":"glass"})()`;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

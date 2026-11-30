@@ -9,9 +9,10 @@ type Theme = "studio" | "jarvis" | "glass";
 const THEMES: Theme[] = ["studio", "jarvis", "glass"];
 const LABEL: Record<Theme, string> = { studio: "Studio", jarvis: "Jarvis", glass: "Glass" };
 
-/** Three-way switch: default Studio, the Jarvis HUD, or the Glass theme. */
+/** Three-way switch: Glass (the default), the plain Studio theme, or the Jarvis HUD. */
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("studio");
+  // Matches the server render and the default, so the pill doesn't slide on load.
+  const [theme, setTheme] = useState<Theme>("glass");
   const [hoverIndex, setHoverIndex] = useState(-1);
   useEffect(() => {
     const saved = document.documentElement.dataset.theme;
@@ -28,7 +29,9 @@ export function ThemeToggle() {
     if (next === "studio") delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = next;
     try {
-      localStorage.setItem(KEY, next);
+      // "default", not "studio": a saved "studio" predates Glass and now reads as Glass
+      // (see the init script in app/layout.tsx).
+      localStorage.setItem(KEY, next === "studio" ? "default" : next);
     } catch {
       // private mode — theme still applies for this page view
     }
