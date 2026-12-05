@@ -7,6 +7,7 @@ import { canViewJob } from "@/lib/job-visibility";
 import { completeJob, failJob, maybeRunVoiceChain } from "@/lib/jobs/complete";
 import { refreshOmnirouterJob } from "@/lib/jobs/omnirouter-jobs";
 import { isOmnirouterEndpoint } from "@/lib/omnirouter";
+import { isRevanaEndpoint, refreshRevanaJob } from "@/lib/server3";
 import { parseJobInput } from "@/lib/jobs/types";
 import { parseVoicePlan } from "@/lib/voice/revoice";
 import { deleteFromR2 } from "@/lib/r2";
@@ -50,9 +51,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   // Polling fallback: webhooks can't reach localhost, and a missed webhook in
   // prod should not strand a job. Any open job gets a live status check.
   // Veo 3.1 / Omni Flash: omnirouter has no webhooks — poll it here.
-  const isOmnirouter = isOmnirouterEndpoint(parseJobInput(job.input).endpoint);
+  // Server 3 (Revana) is polled the same way; both skip the fal status check below.
+  const jobEndpoint = parseJobInput(job.input).endpoint;
+  const isOmnirouter = isOmnirouterEndpoint(jobEndpoint) || isRevanaEndpoint(jobEndpoint);
   if (isOmnirouter) {
-    await refreshOmnirouterJob(job);
+    await (isRevanaEndpoint(jobEndpoint) ? refreshRevanaJob(job) : refreshOmnirouterJob(job)).catch(() => undefined);
     job = (await loadJob(id))!;
   }
 

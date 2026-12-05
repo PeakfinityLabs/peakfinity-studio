@@ -8,6 +8,7 @@ import { refreshOmnirouterJob } from "@/lib/jobs/omnirouter-jobs";
 import { refreshFalJob } from "@/lib/jobs/complete";
 import { parseJobInput } from "@/lib/jobs/types";
 import { isOmnirouterEndpoint } from "@/lib/omnirouter";
+import { isRevanaEndpoint, refreshRevanaJob } from "@/lib/server3";
 
 export const runtime = "nodejs";
 
@@ -44,7 +45,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   });
   await Promise.all(
     open.map((j) =>
-      (isOmnirouterEndpoint(parseJobInput(j.input).endpoint) ? refreshOmnirouterJob(j) : refreshFalJob(j)).catch(
+      (isRevanaEndpoint(parseJobInput(j.input).endpoint) ? refreshRevanaJob(j) : isOmnirouterEndpoint(parseJobInput(j.input).endpoint) ? refreshOmnirouterJob(j) : refreshFalJob(j)).catch(
         () => undefined
       )
     )

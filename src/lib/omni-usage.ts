@@ -36,7 +36,7 @@ export async function omniDailyUsage(from: string, to: string): Promise<OmniDay[
            count(*) AS clips,
            sum(u.seconds) AS seconds,
            sum(u."costCents") AS cents,
-           sum(CASE WHEN coalesce(j.input->'params'->>'server', '1') = '2' THEN 0 ELSE u."costCents" END) AS s1,
+           sum(CASE WHEN coalesce(j.input->'params'->>'server', '1') = '1' THEN u."costCents" ELSE 0 END) AS s1,
            sum(CASE WHEN coalesce(j.input->'params'->>'server', '1') = '2' THEN u."costCents" ELSE 0 END) AS s2
     FROM "UsageEvent" u
     LEFT JOIN "Job" j ON j.id = u."jobId"

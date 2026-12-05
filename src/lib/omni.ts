@@ -91,8 +91,8 @@ export const omniGenerateSchema = z
     /** Omni model version — 1.1 (existing credits), 1.2, or 1.2 VP. */
     model: z.enum(OMNI_VERSIONS).default("1.1"),
     resolution: z.enum(OMNI_RESOLUTIONS).default("720p"),
-    /** Server 1 = omnirouter, Server 2 = the same Omni Flash 1.1 on fal — see lib/server2.ts. */
-    server: z.enum(["1", "2"]).default("1"),
+    /** Server 1 = omnirouter, 2 = Omni 1.1 on fal (lib/server2.ts), 3 = Revana (lib/server3.ts). */
+    server: z.enum(["1", "2", "3"]).default("1"),
     avatar_ids: z.array(z.string().min(1)).max(MAX_AVATARS).default([]),
     image_urls: z.array(url).max(MAX_INGREDIENTS.create).default([]),
     /** Animate: the photo to bring to life. */

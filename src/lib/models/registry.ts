@@ -350,8 +350,8 @@ const veo3Schema = z
     end_image_url: url.optional(),
     aspect_ratio: z.enum(["16:9", "9:16"]).default("9:16"),
     duration: z.enum(VEO_DURATIONS).default("8"),
-    /** Server 1 = omnirouter, Server 2 = the same model on fal — see lib/server2.ts. */
-    server: z.enum(["1", "2"]).default("1"),
+    /** Server 1 = omnirouter, 2 = the same model on fal (lib/server2.ts), 3 = Revana (lib/server3.ts). */
+    server: z.enum(["1", "2", "3"]).default("1"),
   })
   .refine((p) => !p.end_image_url || p.image_url, {
     message: "Add a start frame to use an end frame",
@@ -374,9 +374,9 @@ const veo3: ModelDef = {
       kind: "select",
       name: "server",
       label: "Server",
-      options: ["1", "2"],
-      optionLabels: { "1": "Server 1", "2": "Server 2" },
-      help: "Getting errors? Switch server. Server 2 runs the same Veo 3.1 Lite on fal ($0.40 per clip)",
+      options: ["1", "2", "3"],
+      optionLabels: { "1": "Server 1", "2": "Server 2", "3": "Server 3" },
+      help: "Getting errors? Switch server. Server 2 = fal ($0.40 per clip), Server 3 = Revana ($0.40 per clip)",
     },
   ],
   uploaders: [
@@ -388,8 +388,8 @@ const veo3: ModelDef = {
   toFalInput: stripEmpty,
   // Measured: an 8s 720p job billed $0.03. The provider's actual per-job cost
   // replaces this estimate when the job settles.
-  estimateCostCents: (p) => (p.server === "2" ? 40 : 3),
-  costNote: "Server 1 ≈$0.03 · Server 2 (fal) $0.40 per 8s clip · 720p",
+  estimateCostCents: (p) => (p.server === "2" || p.server === "3" ? 40 : 3),
+  costNote: "Server 1 ≈$0.03 · Server 2 (fal) / Server 3 (Revana) $0.40 per 8s clip · 720p",
   provider: "omnirouter",
 };
 

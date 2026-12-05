@@ -8,6 +8,7 @@ import { submitJob, toAspect, type OmnirouterInput } from "@/lib/omnirouter";
 import { fal, falWebhookUrl } from "@/lib/fal/client";
 import { falErrorMessage } from "@/lib/fal/errors";
 import { FAL_OMNI_CENTS_PER_SECOND, falOmni, type OmniFalRequest } from "@/lib/server2";
+import { REVANA_MODELS, REVANA_PREFIX, hostDataUri, revanaCostCents, submitRevana } from "@/lib/server3";
 import { MAX_SOURCE_VIDEO_SECONDS } from "@/lib/omni";
 import { publicVideoWindow } from "@/lib/omni-video";
 import type { Prisma } from "@/generated/prisma/client";
@@ -160,7 +161,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // Cost of this clip: 1.1 = 2¢/s, 1.2 = 35¢/s, 1.2 VP = flat 32¢ (see omniCostCents).
   let costCents = omniCostCents(rest.model, seconds);
   try {
-    if (rest.server === "2") {
+    if (rest.server === "3") {
+      // Revana: one request shape for every mode; media must be public https.
+      if (rest.model === "1.2vp") {
+        return NextResponse.json({ error: "Server 3 runs Omni 1.1 and 1.2 (not 1.2 VP)." }, { status: 400 });
+      }
+      const model = REVANA_MODELS[rest.model === "1.1" ? "omni-1.1" : "omni-1.2"];
+      const input: Record<string, unknown> = { prompt: rest.prompt, aspect_ratio: rest.aspect_ratio, resolution: "720p" };
+      if (falReq!.mode === "create") {
+        input.duration = seconds;
+        if (falReq!.images.length) input.image_urls = await Promise.all(falReq!.images.map(hostDataUri));
+      } else if (falReq!.mode === "animate") {
+        input.duration = seconds;
+        input.image_url = falReq!.image;
+      } else {
+        // Video-to-video: Revana takes the clip and prompt only (aspect/duration come from the clip).
+        // ponytail: extend re-renders the clip's last 10s with the prompt (same as Server 1), not a true continuation.
+        delete input.aspect_ratio;
+        input.video_url = falReq!.video;
+      }
+      endpoint = `${REVANA_PREFIX}${model}`;
+      costCents = revanaCostCents(model, seconds);
+      remoteId = await submitRevana(model, input);
+    } else if (rest.server === "2") {
       if (rest.model !== "1.1") {
         return NextResponse.json(
           { error: "Omni 1.2 runs on Server 1 only — set the server to Server 1." },
@@ -178,8 +201,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch (error) {
     const message =
       rest.server === "2" ? falErrorMessage(error) : error instanceof Error ? error.message : "submission failed";
+    const provider = rest.server === "3" ? "Revana (Server 3)" : "Omni Flash";
     return NextResponse.json(
-      { error: `Omni Flash rejected the request: ${message}` },
+      { error: `${provider} rejected the request: ${message}` },
       { status: 502 }
     );
   }

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { fal, falWebhookUrl } from "@/lib/fal/client";
 import { modelFromEndpoint, submitJob, toAspect } from "@/lib/omnirouter";
 import { FAL_VEO_CENTS_PER_SECOND, falVeo, isServer2 } from "@/lib/server2";
+import { REVANA_MODELS, REVANA_PREFIX, revanaCostCents, submitRevana } from "@/lib/server3";
 import { isModelSlug, MODELS } from "@/lib/models/registry";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { engineAvailable } from "@/lib/voice/providers";
@@ -138,7 +139,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ model: 
   // Veo 3.1 goes to omnirouter with its own key; everything else to fal.
   // (falRequestId holds whichever provider's job id.)
   let falRequestId: string | null = null;
-  if (def.provider === "omnirouter" && !viaServer2) {
+  const viaServer3 = def.provider === "omnirouter" && modelParams.server === "3";
+  if (viaServer3) {
+    // Veo 3.1 Lite on Revana: polled like omnirouter jobs (refreshRevanaJob).
+    const model = REVANA_MODELS["veo-3.1-lite"];
+    endpoint = `${REVANA_PREFIX}${model}`;
+    estimatedCostCents = revanaCostCents(model, 8);
+    falInput = { ...modelParams };
+    try {
+      falRequestId = await submitRevana(model, {
+        prompt: String(modelParams.prompt),
+        aspect_ratio: modelParams.aspect_ratio === "16:9" ? "16:9" : "9:16",
+        duration: 8,
+        resolution: "720p",
+        image_url: typeof modelParams.image_url === "string" ? modelParams.image_url : undefined,
+        end_image_url: typeof modelParams.end_image_url === "string" ? modelParams.end_image_url : undefined,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "submission failed";
+      return NextResponse.json({ error: `${def.label} (Server 3) rejected the request: ${message}` }, { status: 502 });
+    }
+  } else if (def.provider === "omnirouter" && !viaServer2) {
     try {
       const submitted = await submitJob(modelFromEndpoint(endpoint), {
         prompt: String(modelParams.prompt),

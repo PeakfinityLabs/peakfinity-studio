@@ -5,6 +5,7 @@ import { refreshFalJob } from "@/lib/jobs/complete";
 import { refreshOmnirouterJob } from "@/lib/jobs/omnirouter-jobs";
 import { parseJobInput } from "@/lib/jobs/types";
 import { isOmnirouterEndpoint } from "@/lib/omnirouter";
+import { isRevanaEndpoint, refreshRevanaJob } from "@/lib/server3";
 
 export const runtime = "nodejs";
 
@@ -35,7 +36,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   // Settle it now if it's still open (same as viewing the project).
   if (job.status === "IN_QUEUE" || job.status === "IN_PROGRESS") {
-    const open = isOmnirouterEndpoint(parseJobInput(job.input).endpoint) ? refreshOmnirouterJob(job) : refreshFalJob(job);
+    const ep = parseJobInput(job.input).endpoint;
+    const open = isRevanaEndpoint(ep) ? refreshRevanaJob(job) : isOmnirouterEndpoint(ep) ? refreshOmnirouterJob(job) : refreshFalJob(job);
     await open.catch(() => undefined);
     job = (await load())!;
   }
@@ -47,7 +49,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     id: job.id,
     status: STATUS[job.status] ?? job.status.toLowerCase(),
     error: job.errorMessage,
-    server: input.params?.server === "2" ? 2 : 1,
+    server: Number(input.params?.server) || 1,
     cost_usd: (usage?.costCents ?? job.estimatedCostCents) / 100,
     seconds: usage?.seconds ?? (Number(input.params?.duration) || null),
     video_url: video ? new URL(video.url, req.url).toString() : null,

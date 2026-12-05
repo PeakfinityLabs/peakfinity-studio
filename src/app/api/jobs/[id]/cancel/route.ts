@@ -5,6 +5,7 @@ import { fal } from "@/lib/fal/client";
 import { canViewJob } from "@/lib/job-visibility";
 import { parseJobInput } from "@/lib/jobs/types";
 import { cancelJob, isOmnirouterEndpoint, modelFromEndpoint } from "@/lib/omnirouter";
+import { isRevanaEndpoint } from "@/lib/server3";
 
 export const runtime = "nodejs";
 
@@ -30,6 +31,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   }
 
   const { endpoint: jobEndpoint } = parseJobInput(job.input);
+  if (isRevanaEndpoint(jobEndpoint)) {
+    // Revana has no cancel endpoint; a failed generation is never charged.
+    return NextResponse.json({ error: "Server 3 jobs can't be cancelled — let it finish" }, { status: 409 });
+  }
   if (job.falRequestId && isOmnirouterEndpoint(jobEndpoint)) {
     try {
       await cancelJob(modelFromEndpoint(jobEndpoint), job.falRequestId);
