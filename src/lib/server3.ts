@@ -128,10 +128,15 @@ export async function refreshRevanaJob(job: {
   try {
     // The content link needs our key and its files expire, so keep a copy on fal storage.
     const key = await getSecret("REVANA_API_KEY");
-    const res = await fetch(`${BASE_URL}/generations/${encodeURIComponent(job.falRequestId)}/content`, {
+    // /content 302s to a signed R2 URL that rejects our Authorization header (400), and some Node
+    // versions forward it across the redirect — so follow the redirect by hand, without the header.
+    const link = await fetch(`${BASE_URL}/generations/${encodeURIComponent(job.falRequestId)}/content`, {
       headers: { authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(120_000),
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
     });
+    const location = link.headers.get("location");
+    const res = location ? await fetch(location, { signal: AbortSignal.timeout(120_000) }) : link;
     if (!res.ok) throw new Error(`download ${res.status}`);
     const url = await fal.storage.upload(new Blob([await res.arrayBuffer()], { type: "video/mp4" }));
     await completeJob(job.id, { ...remote, video: { url, content_type: "video/mp4" } });
