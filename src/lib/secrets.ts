@@ -21,14 +21,14 @@ export type SecretName =
   | "REVANA_API_KEY";
 
 export const SECRET_CATALOG: { name: SecretName; label: string; help: string }[] = [
-  { name: "FAL_KEY", label: "fal.ai", help: "Image & video generation (Nano Banana, Kling, Seedance)" },
+  { name: "FAL_KEY", label: "fal.ai", help: "Image & video generation (GPT Image, Kling, Seedance)" },
   { name: "ANTHROPIC_API_KEY", label: "Anthropic (Claude)", help: "Prompt optimizer" },
   { name: "ELEVENLABS_API_KEY", label: "ElevenLabs", help: "Voice cloning, import & swap" },
   { name: "RESEND_API_KEY", label: "Resend", help: "Password-reset emails (optional)" },
   { name: "VEO_API_KEY", label: "Veo 3.1 Lite (omnirouter)", help: "Veo studio model — api.webinhour.com" },
   { name: "OMNI_FLASH_API_KEY", label: "Omni Flash 1.1 (omnirouter)", help: "Omni Zone generations — api.webinhour.com" },
   { name: "OMNI_FLASH_1_2_API_KEY", label: "Omni Flash 1.2 + 1.2 VP (omnirouter)", help: "Omni Zone models 1.2 and 1.2 VP — one key covers both" },
-  { name: "REVANA_API_KEY", label: "Revana (Server 3)", help: "Server 3 — Omni 1.1 / 1.2 and Veo 3.1 Lite via api.revana.si" },
+  { name: "REVANA_API_KEY", label: "Revana (Server 3)", help: "Server 3 — Nano Banana 3, Omni 1.1 / 1.2 and Veo 3.1 Lite via api.revana.si" },
   { name: "MWAPI_API_KEY", label: "MWAPI (Claude)", help: "Overlay Studio planner — Claude Sonnet via api.mwapi.dev" },
 ];
 

@@ -21,7 +21,7 @@ self-hosted wrapper so we only pay fal's per-generation cost.
 
 | Model | Endpoint | Type |
 | --- | --- | --- |
-| Nano Banana 2 | `fal-ai/nano-banana-2` / `fal-ai/nano-banana-2/edit` | image |
+| Nano Banana 3 | `revana/nano-banana-3` (Revana, Server 3 — not fal) | image |
 | GPT Image 2 | `openai/gpt-image-2` / `openai/gpt-image-2/edit` | image |
 | Kling O3 [Pro] | `fal-ai/kling-video/o3/standard/image-to-video` | video |
 | Seedance 2.0 | `bytedance/seedance-2.0/reference-to-video` | video |

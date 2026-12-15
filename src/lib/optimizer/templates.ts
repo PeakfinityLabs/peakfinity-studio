@@ -35,8 +35,6 @@ Craft rules for these video models:
 // Short model-specific reminders appended to every optimization so presets stay
 // model-aware without each restating the model quirks.
 const MODEL_NOTES: Record<ModelSlug, string> = {
-  "nano-banana-2":
-    "Model: Nano Banana 2 (Gemini image). When reference images are present, phrase it as a clear edit/composition instruction over them (\"keep X, change Y\").",
   "nano-banana-3":
     "Model: Nano Banana 3 (Google's newest Gemini image model). When reference images are present, phrase it as a clear edit/composition instruction over them (\"keep X, change Y\").",
   "gpt-image-2":
@@ -50,7 +48,6 @@ const MODEL_NOTES: Record<ModelSlug, string> = {
 };
 
 export const OPTIMIZER_TEMPLATES: Record<ModelSlug, string> = {
-  "nano-banana-2": `${SHARED_RULES}\n${IMAGE_RULES}\n${MODEL_NOTES["nano-banana-2"]}`,
   "nano-banana-3": `${SHARED_RULES}\n${IMAGE_RULES}\n${MODEL_NOTES["nano-banana-3"]}`,
   "gpt-image-2": `${SHARED_RULES}\n${IMAGE_RULES}\n${MODEL_NOTES["gpt-image-2"]}`,
   "kling-o3": `${SHARED_RULES}\n${VIDEO_RULES}\n${MODEL_NOTES["kling-o3"]}`,
@@ -200,7 +197,7 @@ Write a premium product hero shot. Photorealistic, commercial/editorial look: so
 lighting with subtle highlights, realistic reflections and materials, shallow depth of field, clean
 uncluttered background, the product as the unmistakable focus with explicit composition and framing.
 The editor's input is the product to feature. Output ONLY the prompt.
-${MODEL_NOTES["nano-banana-2"]}`,
+${MODEL_NOTES["nano-banana-3"]}`,
 
   "ugc-photo": `${SHARED_RULES}
 Write an authentic UGC-style product photo prompt. Fight the model's "perfect studio" tendency.

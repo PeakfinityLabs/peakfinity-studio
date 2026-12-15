@@ -66,7 +66,6 @@ export type ModelDef = {
 };
 
 export type ModelSlug =
-  | "nano-banana-2"
   | "nano-banana-3"
   | "gpt-image-2"
   | "kling-o3"
@@ -85,99 +84,6 @@ function stripEmpty(params: ModelParams): Record<string, unknown> {
     })
   );
 }
-
-// ─── Nano Banana 2 (Google) — image generate + edit ─────────────────────────
-
-const NB2_ASPECT_RATIOS = [
-  "auto", "21:9", "16:9", "3:2", "4:3", "5:4", "1:1",
-  "4:5", "3:4", "2:3", "9:16", "4:1", "1:4", "8:1", "1:8",
-] as const;
-
-const nanoBanana2Schema = z.object({
-  prompt: z.string().trim().min(1, "Prompt is required").max(5000),
-  image_urls: urlArray.max(14).default([]),
-  num_images: z.coerce.number().int().min(1).max(4).default(1),
-  aspect_ratio: z.enum(NB2_ASPECT_RATIOS).default("auto"),
-  resolution: z.enum(["0.5K", "1K", "2K", "4K"]).default("1K"),
-  output_format: z.enum(["jpeg", "png", "webp"]).default("png"),
-  seed: z.coerce.number().int().optional(),
-  system_prompt: z.string().trim().max(5000).optional(),
-  thinking_level: z.enum(["minimal", "high"]).optional(),
-  enable_web_search: z.boolean().optional(),
-  safety_tolerance: z.coerce.number().int().min(1).max(6).default(4),
-});
-
-// PRICING ESTIMATES — cents per image by resolution. fal doesn't publish these
-// on the model page; tune here as invoices come in. (Usage dashboard reads
-// UsageEvent.costCents, so historic rows keep the rate at generation time.)
-const NB2_CENTS_PER_IMAGE: Record<string, number> = { "0.5K": 3, "1K": 4, "2K": 7, "4K": 13 };
-
-const nanoBanana2: ModelDef = {
-  slug: "nano-banana-2",
-  genModel: "NANO_BANANA_2",
-  label: "Nano Banana 2",
-  tagline: "Google image generation + natural-language editing (up to 14 reference images)",
-  type: "IMAGE",
-  promptRequired: true,
-  promptPlaceholder:
-    "Describe the image, or the edit to apply to the reference images (e.g. \"replace the background with a beach sunset\")…",
-  schema: nanoBanana2Schema,
-  fields: [
-    { kind: "select", name: "aspect_ratio", label: "Aspect ratio", options: NB2_ASPECT_RATIOS, optionLabels: ASPECT_RATIO_LABELS },
-    { kind: "select", name: "resolution", label: "Resolution", options: ["0.5K", "1K", "2K", "4K"], help: "Team default is 1K" },
-    { kind: "number", name: "num_images", label: "Images", min: 1, max: 4 },
-    { kind: "select", name: "output_format", label: "Format", options: ["jpeg", "png", "webp"] },
-    { kind: "select", name: "thinking_level", label: "Thinking", options: ["minimal", "high"], help: "Higher = better prompt adherence, slower" },
-    { kind: "number", name: "safety_tolerance", label: "Safety tolerance", min: 1, max: 6, help: "1 strict — 6 loose" },
-    { kind: "switch", name: "enable_web_search", label: "Web search", help: "Let the model look up real-world references" },
-    { kind: "number", name: "seed", label: "Seed", min: 0, max: 2147483647, help: "Optional — for reproducibility" },
-  ],
-  uploaders: [
-    {
-      name: "image_urls",
-      label: "Reference images (optional — presence switches to edit mode)",
-      accept: "image/*",
-      max: 14,
-    },
-  ],
-  defaults: {
-    num_images: 1,
-    aspect_ratio: "auto",
-    resolution: "1K",
-    output_format: "png",
-    safety_tolerance: 4,
-  },
-  resolveEndpoint: (params) =>
-    Array.isArray(params.image_urls) && params.image_urls.length > 0
-      ? "fal-ai/nano-banana-2/edit"
-      : "fal-ai/nano-banana-2",
-  toFalInput: stripEmpty,
-  estimateCostCents: (params) => {
-    const perImage = NB2_CENTS_PER_IMAGE[String(params.resolution ?? "1K")] ?? 4;
-    return perImage * Number(params.num_images ?? 1);
-  },
-  costNote: "≈4¢ per 1K image",
-};
-
-// ─── GPT Image 2 (OpenAI, fal-managed — no OpenAI key) ──────────────────────
-
-const GPT_IMAGE_SIZES = [
-  "auto", "square_hd", "square", "portrait_4_3", "portrait_16_9",
-  "landscape_4_3", "landscape_16_9",
-] as const;
-
-const gptImage2Schema = z.object({
-  prompt: z.string().trim().min(1, "Prompt is required").max(10000),
-  image_urls: urlArray.max(10).default([]),
-  image_size: z.enum(GPT_IMAGE_SIZES).default("auto"),
-  quality: z.enum(["auto", "low", "medium", "high"]).default("high"),
-  num_images: z.coerce.number().int().min(1).max(4).default(1),
-  output_format: z.enum(["jpeg", "png", "webp"]).default("png"),
-  mask_url: url.optional(),
-});
-
-// PRICING ESTIMATES — cents per image by quality (tune with real invoices).
-const GPT2_CENTS_PER_IMAGE: Record<string, number> = { low: 2, medium: 7, high: 20, auto: 20 };
 
 // ─── Nano Banana 3 (Google) — via Revana / Server 3 ──────────────────────────
 // Revana's input schema (GET /v1/models): prompt, image_urls (≤14), resolution,
@@ -231,6 +137,26 @@ const nanoBanana3: ModelDef = {
   costNote: "3¢ per image at 1K · 3.5¢ at\u00a02K · 4.2¢ at\u00a04K · via Revana",
   provider: "revana",
 };
+
+// ─── GPT Image 2 (OpenAI, fal-managed — no OpenAI key) ──────────────────────
+
+const GPT_IMAGE_SIZES = [
+  "auto", "square_hd", "square", "portrait_4_3", "portrait_16_9",
+  "landscape_4_3", "landscape_16_9",
+] as const;
+
+const gptImage2Schema = z.object({
+  prompt: z.string().trim().min(1, "Prompt is required").max(10000),
+  image_urls: urlArray.max(10).default([]),
+  image_size: z.enum(GPT_IMAGE_SIZES).default("auto"),
+  quality: z.enum(["auto", "low", "medium", "high"]).default("high"),
+  num_images: z.coerce.number().int().min(1).max(4).default(1),
+  output_format: z.enum(["jpeg", "png", "webp"]).default("png"),
+  mask_url: url.optional(),
+});
+
+// PRICING ESTIMATES — cents per image by quality (tune with real invoices).
+const GPT2_CENTS_PER_IMAGE: Record<string, number> = { low: 2, medium: 7, high: 20, auto: 20 };
 
 const gptImage2: ModelDef = {
   slug: "gpt-image-2",
@@ -455,7 +381,6 @@ const veo3: ModelDef = {
 // ─── Registry ────────────────────────────────────────────────────────────────
 
 export const MODELS: Record<ModelSlug, ModelDef> = {
-  "nano-banana-2": nanoBanana2,
   "nano-banana-3": nanoBanana3,
   "gpt-image-2": gptImage2,
   "kling-o3": klingO3,
@@ -481,6 +406,8 @@ export const KLING_LIPSYNC_LABEL = "Voice change (lip-sync)";
 export const VOICE_SWAP_LABEL = "Voice swap";
 /** Omni Zone generations — made inside an Omni project, not a studio page. */
 export const OMNI_FLASH_LABEL = "Omni Flash 1.1";
+/** Retired studio model (replaced by Nano Banana 3); past jobs keep their name. */
+export const NANO_BANANA_2_LABEL = "Nano Banana 2";
 
 
 
@@ -494,6 +421,7 @@ export function labelForGenModel(genModel: string): string {
   if (genModel === "KLING_LIPSYNC") return KLING_LIPSYNC_LABEL;
   if (genModel === "VOICE_SWAP") return VOICE_SWAP_LABEL;
   if (genModel === "OMNI_FLASH") return OMNI_FLASH_LABEL;
+  if (genModel === "NANO_BANANA_2") return NANO_BANANA_2_LABEL;
   const def = MODEL_SLUGS.map((s) => MODELS[s]).find((m) => m.genModel === genModel);
   return def?.label ?? genModel;
 }

@@ -3,7 +3,7 @@
  * job per model through the real API routes, exercising fal queue submission,
  * the polling fallback, media persistence and the jobs API.
  *
- *   npm run smoke:fal                 # image models only (~5¢ total)
+ *   npm run smoke:fal                 # image models only (~2¢ total)
  *   npm run smoke:fal -- --video      # + Kling 3s and Seedance 4s@480p (~$0.80)
  *
  * Requires: dev server running (npm run dev), FAL_KEY set in .env.local, and a
@@ -192,19 +192,6 @@ async function main() {
   console.log(`Smoke-testing against ${BASE_URL} (video legs: ${RUN_VIDEO ? "ON" : "off"})`);
   await signIn();
   const referenceUrl = await uploadReferenceImage();
-
-  await runJob(
-    "Nano Banana 2 (text-to-image, 0.5K)",
-    "nano-banana-2",
-    {
-      prompt: "A single red apple on a plain white background, studio product shot",
-      resolution: "0.5K",
-      num_images: 1,
-      aspect_ratio: "1:1",
-      output_format: "jpeg",
-    },
-    IMAGE_TIMEOUT_MS
-  );
 
   await runJob(
     "GPT Image 2 (edit, low quality)",

@@ -19,6 +19,7 @@ enum UserStatus {
 }
 
 enum GenModel {
+  /// Retired from the studio (replaced by NANO_BANANA_3). Kept so past jobs and usage keep their label.
   NANO_BANANA_2
   GPT_IMAGE_2
   KLING_O3

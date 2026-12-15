@@ -11,9 +11,13 @@ import { CheckCircle2Icon, ClapperboardIcon, ListTodoIcon } from "lucide-react";
 export const metadata = { title: "Studio — Peakfinity Studio" };
 
 // Reverse map so a finished job can link back to the model that made it.
-const SLUG_BY_GEN_MODEL = Object.fromEntries(
-  (Object.keys(MODELS) as ModelSlug[]).map((slug) => [MODELS[slug].genModel, slug])
-) as Record<string, ModelSlug | undefined>;
+const SLUG_BY_GEN_MODEL = {
+  // Retired Nano Banana 2 jobs show their successor's mark (not Veo's fallback).
+  NANO_BANANA_2: "nano-banana-3",
+  ...Object.fromEntries(
+    (Object.keys(MODELS) as ModelSlug[]).map((slug) => [MODELS[slug].genModel, slug])
+  ),
+} as Record<string, ModelSlug | undefined>;
 
 // One line a day, same for everyone, rotating at team midnight. Deliberately
 // short — a long quote is a wall between you and the work.

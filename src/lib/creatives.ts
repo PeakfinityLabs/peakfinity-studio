@@ -36,7 +36,7 @@ export const AI_MODELS = [
   "Kling 3.0",
   "Google Omni",
   "Pixverse",
-  "Nano Banana 2",
+  "Nano Banana 3",
   "GPT Image 2",
   "Seedance 2.0",
 ] as const;

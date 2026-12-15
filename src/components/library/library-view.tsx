@@ -22,6 +22,7 @@ import {
   labelForGenModel,
   MODEL_SLUGS,
   MODELS,
+  NANO_BANANA_2_LABEL,
   OMNI_FLASH_LABEL,
   VOICE_SWAP_LABEL,
 } from "@/lib/models/registry";
@@ -49,6 +50,7 @@ const MODEL_FILTERS = [
   { value: "KLING_LIPSYNC", label: KLING_LIPSYNC_LABEL },
   { value: "VOICE_SWAP", label: VOICE_SWAP_LABEL },
   { value: "OMNI_FLASH", label: OMNI_FLASH_LABEL },
+  { value: "NANO_BANANA_2", label: NANO_BANANA_2_LABEL },
 ];
 const TYPE_FILTERS = [
   { value: "all", label: "Images + video" },
