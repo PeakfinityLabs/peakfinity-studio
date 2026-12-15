@@ -4,7 +4,7 @@ import { apiGuard } from "@/lib/authz";
 import { prisma } from "@/lib/db";
 import { canViewJob } from "@/lib/job-visibility";
 import { isMediaExpired } from "@/lib/media";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, GENERATE_LIMIT } from "@/lib/rate-limit";
 import { engineAvailable } from "@/lib/voice/providers";
 import {
   MAX_LIPSYNC_SOURCE_SECONDS,
@@ -44,7 +44,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const me = await apiGuard();
   if (me instanceof NextResponse) return me;
 
-  const limit = checkRateLimit(`generate:${me.id}`, 10, 60_000);
+  const limit = checkRateLimit(`generate:${me.id}`, GENERATE_LIMIT, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: `Rate limit reached — try again in ${limit.retryAfterSeconds}s` },

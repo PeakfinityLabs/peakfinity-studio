@@ -153,7 +153,7 @@ GET  /api/omni/generations/<id>
       server, cost_usd, seconds, video_url, project_id, prompt }
   Download video_url with the same Authorization header.
 
-Limit: 10 submissions per minute per account (same as the app).`}</pre>
+Limit: 50 submissions per minute per account (same as the app).`}</pre>
         </details>
       </CardContent>
     </Card>

@@ -6,7 +6,7 @@ import { modelFromEndpoint, submitJob, toAspect } from "@/lib/omnirouter";
 import { FAL_VEO_CENTS_PER_SECOND, falVeo, isServer2 } from "@/lib/server2";
 import { REVANA_MODELS, REVANA_PREFIX, revanaCostCents, submitRevana } from "@/lib/server3";
 import { isModelSlug, MODELS } from "@/lib/models/registry";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, GENERATE_LIMIT } from "@/lib/rate-limit";
 import { engineAvailable } from "@/lib/voice/providers";
 import { MAX_LIPSYNC_SOURCE_SECONDS } from "@/lib/voice/revoice";
 import { z } from "zod";
@@ -22,8 +22,6 @@ const voicePlanSchema = z.object({
     .min(4, "Write the line the avatar should say")
     .max(900, "Keep the script under 900 characters (~60s of speech)"),
 });
-
-const GENERATE_LIMIT = 10; // per user per minute — protects the fal budget
 
 export const runtime = "nodejs";
 
