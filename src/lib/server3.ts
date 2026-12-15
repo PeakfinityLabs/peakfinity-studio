@@ -23,15 +23,16 @@ export const REVANA_MODELS = {
   "omni-1.1": "gemini-omni-1.1-flash",
   "omni-1.2": "gemini-omni-1.2-flash",
   "veo-3.1-lite": "veo-3.1-lite",
+  "nano-banana-3": "nano-banana-3",
 } as const;
 export type RevanaModel = (typeof REVANA_MODELS)[keyof typeof REVANA_MODELS];
 
 /**
  * Pre-submit estimate from Revana's published 720p price table; the real
  * cost_usd replaces it when the job settles. 1.1 = 3.5¢/s + 18¢ per clip,
- * 1.2 = 7.2¢/s, Veo 3.1 Lite = 5¢/s.
+ * 1.2 = 7.2¢/s, Veo 3.1 Lite = 5¢/s. Image models are priced in the registry.
  */
-export function revanaCostCents(model: RevanaModel, seconds: number): number {
+export function revanaCostCents(model: Exclude<RevanaModel, "nano-banana-3">, seconds: number): number {
   if (model === "gemini-omni-1.1-flash") return Math.round(seconds * 3.5 + 18);
   if (model === "gemini-omni-1.2-flash") return Math.round(seconds * 7.2);
   return seconds * 5;
@@ -44,7 +45,7 @@ export function isRevanaEndpoint(endpoint: string): boolean {
 type RevanaGeneration = {
   id: string;
   status: string;
-  output: { urls?: string[]; duration_s?: number } | null;
+  output: { urls?: string[]; duration_s?: number; width?: number; height?: number } | null;
   cost_usd: number | null;
   error: { code?: string; message?: string } | null;
 };
@@ -80,7 +81,24 @@ export async function hostDataUri(uri: string): Promise<string> {
   return fal.storage.upload(new Blob([Buffer.from(b64, "base64")], { type }));
 }
 
-/** Polls one open Revana job and settles it (re-hosts the video on fal storage, like omnirouter jobs). */
+/** Downloads one result file: /content (first file) or /content/N, following the redirect without auth. */
+async function download(genId: string, n: number): Promise<{ bytes: ArrayBuffer; type: string | null }> {
+  const key = await getSecret("REVANA_API_KEY");
+  const path = `/generations/${encodeURIComponent(genId)}/content${n > 1 ? `/${n}` : ""}`;
+  // /content 302s to a signed R2 URL that rejects our Authorization header (400), and some Node
+  // versions forward it across the redirect — so follow the redirect by hand, without the header.
+  const link = await fetch(`${BASE_URL}${path}`, {
+    headers: { authorization: `Bearer ${key}` },
+    redirect: "manual",
+    signal: AbortSignal.timeout(30_000),
+  });
+  const location = link.headers.get("location");
+  const res = location ? await fetch(location, { signal: AbortSignal.timeout(120_000) }) : link;
+  if (!res.ok) throw new Error(`download ${res.status}`);
+  return { bytes: await res.arrayBuffer(), type: res.headers.get("content-type") };
+}
+
+/** Polls one open Revana job and settles it (re-hosts the output on fal storage, like omnirouter jobs). */
 export async function refreshRevanaJob(job: {
   id: string;
   status: string;
@@ -127,19 +145,21 @@ export async function refreshRevanaJob(job: {
   }
   try {
     // The content link needs our key and its files expire, so keep a copy on fal storage.
-    const key = await getSecret("REVANA_API_KEY");
-    // /content 302s to a signed R2 URL that rejects our Authorization header (400), and some Node
-    // versions forward it across the redirect — so follow the redirect by hand, without the header.
-    const link = await fetch(`${BASE_URL}/generations/${encodeURIComponent(job.falRequestId)}/content`, {
-      headers: { authorization: `Bearer ${key}` },
-      redirect: "manual",
-      signal: AbortSignal.timeout(30_000),
-    });
-    const location = link.headers.get("location");
-    const res = location ? await fetch(location, { signal: AbortSignal.timeout(120_000) }) : link;
-    if (!res.ok) throw new Error(`download ${res.status}`);
-    const url = await fal.storage.upload(new Blob([await res.arrayBuffer()], { type: "video/mp4" }));
-    await completeJob(job.id, { ...remote, video: { url, content_type: "video/mp4" } });
+    if (parseJobInput(job.input).endpoint === `${REVANA_PREFIX}nano-banana-3`) {
+      // Picture models can return several files: /content, /content/2, /content/3…
+      const images = [];
+      for (let n = 1; n <= Math.max(1, remote.output?.urls?.length ?? 1); n++) {
+        const file = await download(job.falRequestId, n);
+        const type = file.type?.startsWith("image/") ? file.type : "image/png";
+        const url = await fal.storage.upload(new Blob([file.bytes], { type }));
+        images.push({ url, content_type: type, width: remote.output?.width, height: remote.output?.height });
+      }
+      await completeJob(job.id, { ...remote, images });
+    } else {
+      const file = await download(job.falRequestId, 1);
+      const url = await fal.storage.upload(new Blob([file.bytes], { type: "video/mp4" }));
+      await completeJob(job.id, { ...remote, video: { url, content_type: "video/mp4" } });
+    }
   } catch (error) {
     // Release the claim so the next view retries the download.
     await prisma.$executeRaw`UPDATE "Job" SET input = input - 'settlingAt' WHERE id = ${job.id}`;

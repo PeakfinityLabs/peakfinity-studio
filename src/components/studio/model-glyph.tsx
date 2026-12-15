@@ -43,6 +43,15 @@ const glyphs: Record<ModelSlug | "omni-zone" | "overlays", React.ReactNode> = {
       <path d="M12 3v4M12 17v4M3 12h4M17 12h4" stroke="currentColor" strokeWidth="1.6" />
     </>
   ),
+  // Nano Banana 3 — aperture with an inner ring
+  "nano-banana-3": (
+    <>
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="12" cy="12" r="5.2" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+      <path d="M12 3v3.5M12 17.5V21M3 12h3.5M17.5 12H21" stroke="currentColor" strokeWidth="1.6" />
+    </>
+  ),
   // GPT Image 2 — stacked frames
   "gpt-image-2": (
     <>

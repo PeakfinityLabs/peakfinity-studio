@@ -32,6 +32,8 @@ enum GenModel {
   VEO_3
   /// Omni Zone generations (Omni Flash 1.1, via omnirouter / webinhour).
   OMNI_FLASH
+  /// Google Nano Banana 3 (via Revana / Server 3).
+  NANO_BANANA_3
 }
 
 enum JobType {

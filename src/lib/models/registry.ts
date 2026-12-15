@@ -61,11 +61,17 @@ export type ModelDef = {
   toFalInput: (params: ModelParams) => Record<string, unknown>;
   estimateCostCents: (params: ModelParams) => number;
   costNote: string;
-  /** Submitted to omnirouter (Veo 3.1 / Omni Flash) instead of fal. */
-  provider?: "omnirouter";
+  /** Submitted to omnirouter (Veo 3.1 / Omni Flash) or Revana (Server 3) instead of fal. */
+  provider?: "omnirouter" | "revana";
 };
 
-export type ModelSlug = "nano-banana-2" | "gpt-image-2" | "kling-o3" | "seedance-2" | "veo-3";
+export type ModelSlug =
+  | "nano-banana-2"
+  | "nano-banana-3"
+  | "gpt-image-2"
+  | "kling-o3"
+  | "seedance-2"
+  | "veo-3";
 
 const url = z.url();
 const urlArray = z.array(url);
@@ -172,6 +178,59 @@ const gptImage2Schema = z.object({
 
 // PRICING ESTIMATES — cents per image by quality (tune with real invoices).
 const GPT2_CENTS_PER_IMAGE: Record<string, number> = { low: 2, medium: 7, high: 20, auto: 20 };
+
+// ─── Nano Banana 3 (Google) — via Revana / Server 3 ──────────────────────────
+// Revana's input schema (GET /v1/models): prompt, image_urls (≤14), resolution,
+// aspect_ratio, num_images (≤4). Unknown fields are refused, so nothing else is sent.
+
+const NB3_ASPECT_RATIOS = [
+  "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9",
+  "1:4", "4:1", "1:8", "8:1",
+] as const;
+
+const nanoBanana3Schema = z.object({
+  prompt: z.string().trim().min(1, "Prompt is required").max(5000),
+  image_urls: urlArray.max(14).default([]),
+  num_images: z.coerce.number().int().min(1).max(4).default(1),
+  aspect_ratio: z.enum(NB3_ASPECT_RATIOS).default("1:1"),
+  resolution: z.enum(["1K", "2K", "4K"]).default("1K"),
+});
+
+// Revana's list price per image (charged only when the job succeeds).
+const NB3_CENTS_PER_IMAGE: Record<string, number> = { "1K": 3, "2K": 3.5, "4K": 4.2 };
+
+const nanoBanana3: ModelDef = {
+  slug: "nano-banana-3",
+  genModel: "NANO_BANANA_3",
+  label: "Nano Banana 3",
+  tagline: "Google's newest image model: generation + editing with up to 14 reference images, up to 4K",
+  type: "IMAGE",
+  promptRequired: true,
+  promptPlaceholder:
+    "Describe the image, or the edit to apply to the reference images (e.g. \"replace the background with a beach sunset\")…",
+  schema: nanoBanana3Schema,
+  fields: [
+    { kind: "select", name: "aspect_ratio", label: "Aspect ratio", options: NB3_ASPECT_RATIOS, optionLabels: ASPECT_RATIO_LABELS },
+    { kind: "select", name: "resolution", label: "Resolution", options: ["1K", "2K", "4K"] },
+    { kind: "number", name: "num_images", label: "Images", min: 1, max: 4 },
+  ],
+  uploaders: [
+    {
+      name: "image_urls",
+      label: "Reference images (optional — presence switches to edit mode)",
+      accept: "image/*",
+      max: 14,
+    },
+  ],
+  defaults: { num_images: 1, aspect_ratio: "1:1", resolution: "1K" },
+  resolveEndpoint: () => "revana/nano-banana-3",
+  toFalInput: stripEmpty,
+  estimateCostCents: (params) =>
+    // Revana rounds each job up to a whole cent.
+    Math.ceil((NB3_CENTS_PER_IMAGE[String(params.resolution ?? "1K")] ?? 3) * Number(params.num_images ?? 1)),
+  costNote: "3¢ per image at 1K · 3.5¢ at\u00a02K · 4.2¢ at\u00a04K · via Revana",
+  provider: "revana",
+};
 
 const gptImage2: ModelDef = {
   slug: "gpt-image-2",
@@ -397,6 +456,7 @@ const veo3: ModelDef = {
 
 export const MODELS: Record<ModelSlug, ModelDef> = {
   "nano-banana-2": nanoBanana2,
+  "nano-banana-3": nanoBanana3,
   "gpt-image-2": gptImage2,
   "kling-o3": klingO3,
   "seedance-2": seedance2,

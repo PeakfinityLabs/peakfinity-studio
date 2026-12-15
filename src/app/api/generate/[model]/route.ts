@@ -159,6 +159,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ model: 
       const message = error instanceof Error ? error.message : "submission failed";
       return NextResponse.json({ error: `${def.label} (Server 3) rejected the request: ${message}` }, { status: 502 });
     }
+  } else if (def.provider === "revana") {
+    // Nano Banana 3 runs on Revana only; same polling path as Server 3 video jobs.
+    try {
+      falRequestId = await submitRevana(REVANA_MODELS["nano-banana-3"], falInput);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "submission failed";
+      return NextResponse.json({ error: `${def.label} rejected the request: ${message}` }, { status: 502 });
+    }
   } else if (def.provider === "omnirouter" && !viaServer2) {
     try {
       const submitted = await submitJob(modelFromEndpoint(endpoint), {
