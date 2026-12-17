@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { apiGuard } from "@/lib/authz";
+import { factoryUrl } from "@/lib/factory-endpoint";
 
 export const runtime = "nodejs";
 
 /**
  * Proxy to the Ad Factory HTTP API (the Python service on the studio Mac/PC,
- * ADFACTORY_URL — default http://127.0.0.1:8790). Lets an editor's AI tool call
- * the factory with a personal API token: Authorization: Bearer pst_…
+ * on the operator's computer, reached at the URL its start script advertises —
+ * see lib/factory-endpoint). Lets an editor's AI tool call the factory with a
+ * personal API token: Authorization: Bearer pst_…
  */
-const BASE = (process.env.ADFACTORY_URL ?? "http://127.0.0.1:8790").replace(/\/$/, "");
 const ALLOWED = new Set(["queue", "split", "names", "intake", "board", "jobs", "notes", "run"]);
 
 async function proxy(req: Request, path: string[]) {
@@ -19,8 +20,9 @@ async function proxy(req: Request, path: string[]) {
     return NextResponse.json({ error: "Unknown Ad Factory endpoint" }, { status: 404 });
   }
   const qs = new URL(req.url).search;
+  const base = await factoryUrl();
   try {
-    const r = await fetch(`${BASE}/api/${p}${qs}`, {
+    const r = await fetch(`${base}/api/${p}${qs}`, {
       method: req.method,
       headers: req.method === "POST" ? { "content-type": "application/json" } : undefined,
       body: req.method === "POST" ? await req.text() : undefined,
@@ -34,7 +36,7 @@ async function proxy(req: Request, path: string[]) {
   } catch (error) {
     return NextResponse.json(
       {
-        error: `Ad Factory is offline at ${BASE}`,
+        error: `Ad Factory is offline at ${base}`,
         detail: error instanceof Error ? error.message : String(error),
       },
       { status: 503 }

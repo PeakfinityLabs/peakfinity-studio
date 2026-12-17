@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { MODEL_ACCENT, ModelGlyph } from "@/components/studio/model-glyph";
 import { FactoryPanel } from "@/components/factory/factory-panel";
+import { factoryUrl } from "@/lib/factory-endpoint";
 
 export const metadata = { title: "Ad Factory — Peakfinity Studio" };
 
-export default function FactoryPage() {
-  const factoryUrl = process.env.ADFACTORY_URL ?? "http://127.0.0.1:8790";
+export default async function FactoryPage() {
+  const url = await factoryUrl();
   const baseUrl = process.env.APP_BASE_URL ?? "https://peakfinity-studio.onrender.com";
   return (
     <div className="space-y-8">
@@ -29,7 +30,7 @@ export default function FactoryPage() {
           ← Studio
         </Link>
       </div>
-      <FactoryPanel factoryUrl={factoryUrl} baseUrl={baseUrl} />
+      <FactoryPanel factoryUrl={url} baseUrl={baseUrl} />
     </div>
   );
 }

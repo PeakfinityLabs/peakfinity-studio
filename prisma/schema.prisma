@@ -120,6 +120,15 @@ model AppSecret {
 
 /// Extra titled keys for an AppSecret name (e.g. a second Omni key). When one
 /// is `active` it's used instead of the default key. Encrypted like AppSecret.
+/// Where the Ad Factory (tools/factory/server.py on the operator's computer) is
+/// reachable from Render: the public tunnel URL its start script advertises.
+/// A tunnel's URL changes each time it starts, so it lives here, not in an env var.
+model FactoryEndpoint {
+  id        String   @id
+  url       String
+  updatedAt DateTime @updatedAt
+}
+
 model ApiKeySlot {
   id             String   @id @default(cuid())
   /// The SecretName it stands in for (OMNI_FLASH_API_KEY, FAL_KEY, …).
