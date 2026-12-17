@@ -39,7 +39,7 @@ function Row({
   href: string;
   active: boolean;
   accent?: string;
-  glyph?: ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa";
+  glyph?: ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa" | "factory";
   icon?: React.ReactNode;
   i: number;
   children: React.ReactNode;
@@ -140,6 +140,15 @@ export function StudioRail() {
         i={i++}
       >
         Video QA
+      </Row>
+      <Row
+        href="/studio/factory"
+        active={pathname === "/studio/factory"}
+        accent={MODEL_ACCENT.WORKSPACE}
+        glyph="factory"
+        i={i++}
+      >
+        Ad Factory
       </Row>
     </aside>
   );

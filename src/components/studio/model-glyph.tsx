@@ -17,7 +17,7 @@ export function ModelGlyph({
   slug,
   className,
 }: {
-  slug: ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa";
+  slug: ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa" | "factory";
   className?: string;
 }) {
   return (
@@ -34,7 +34,7 @@ export function ModelGlyph({
   );
 }
 
-const glyphs: Record<ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa", React.ReactNode> = {
+const glyphs: Record<ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa" | "factory", React.ReactNode> = {
   // Nano Banana 3 — aperture with an inner ring
   "nano-banana-3": (
     <>
@@ -105,6 +105,12 @@ const glyphs: Record<ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa", 
     <>
       <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
       <path d="M8.5 12.2l2.4 2.4 4.6-4.9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  // Ad Factory — lightning bolt (the factory "ships fast")
+  factory: (
+    <>
+      <path d="M13 3L5.5 13.5h5L10.5 21 18.5 10.5h-5L13 3z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
     </>
   ),
 };
