@@ -1,157 +1,1046 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2Icon, UploadIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { fetchJson } from "@/lib/http";
+import { cn } from "@/lib/utils";
 
+/**
+ * Ad Factory workspace, native to Studio (it used to embed the factory's own page
+ * in an iframe). Talks to the factory through the /api/factory proxy; videos and
+ * posters load straight from the factory URL. Every panel is a Studio Card.
+ */
+
+const API = "/api/factory";
+
+const get = <T,>(path: string) => fetchJson<T>(`${API}/${path}`);
+const post = <T,>(path: string, body: unknown = {}) =>
+  fetchJson<T>(`${API}/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+
+const PRODUCTS = ["HealthyBlood — Enhanced Support (liver)", "HealthyBlood — Cholesterol Support"];
+
+type AdRow = {
+  id: string;
+  title: string;
+  video: string | null;
+  kind: string;
+  segs: number;
+  broll: number;
+  links: { v: string; url: string }[];
+  running: string[];
+};
+type NoteRow = {
+  id: string;
+  version: string;
+  t: number;
+  status: string;
+  author: string;
+  text: string;
+};
+type JobRow = {
+  id: string;
+  batch: string;
+  ad: string;
+  action: string;
+  status: string;
+  tail: string;
+};
+type StyleRow = { id: string; name: string; file: string; url: string; created: string };
+type Line = { section?: string; speaker: string; who: string; line: string };
 type QueueItem = {
   id: string;
-  name: string;
-  status: string;
-  created: string;
-  lines?: unknown[];
+  status?: string;
+  name?: string;
+  product?: string;
+  style_url?: string;
+  style_file?: string;
+  lines?: Line[];
   files?: string[];
 };
+type NamesResp = { parts: { hooks: string[]; body: string; cta: string }; files?: string[] };
+type Preview = { path: string; kind: "video" | "image"; name: string };
 
-/** Ad Factory workspace tab: embedded board (local) + queue + the API an editor's AI can call. */
-export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; baseUrl: string }) {
-  const [queue, setQueue] = useState<QueueItem[] | null>(null);
-  const [online, setOnline] = useState<boolean | null>(null);
-  const [frameOk, setFrameOk] = useState<boolean | null>(null);
+const TABS = [
+  { id: "board", label: "Board" },
+  { id: "new", label: "New ad" },
+] as const;
 
-  const load = useCallback(async () => {
+const TONES = {
+  ring: "bg-muted text-muted-foreground ring-border",
+  live: "bg-emerald-400/15 text-emerald-300 ring-emerald-400/30",
+  warn: "bg-amber-400/15 text-amber-300 ring-amber-400/30",
+  bad: "bg-red-400/15 text-red-300 ring-red-400/30",
+} as const;
+
+function Pill({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1",
+        TONES[tone]
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+const jobTone = (status: string): keyof typeof TONES =>
+  status === "running" ? "warn" : status === "done" ? "live" : "bad";
+
+const isVideoFile = (name: string) => /\.(mp4|mov|webm|m4v)$/i.test(name);
+
+function copyText(text: string, what: string) {
+  void navigator.clipboard
+    .writeText(text)
+    .then(() => toast.success(`${what} copied`))
+    .catch(() => toast.error("Copy failed"));
+}
+
+/* ─── Board ──────────────────────────────────────────────────────────────── */
+
+function AdCard({
+  ad,
+  batch,
+  factoryUrl,
+  onRun,
+}: {
+  ad: AdRow;
+  batch: string;
+  factoryUrl: string;
+  onRun: (batch: string, ad: string, action: string) => Promise<void>;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [notes, setNotes] = useState<NoteRow[] | null>(null);
+  const [notesBusy, setNotesBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const last = ad.links[ad.links.length - 1];
+
+  const act = async (action: string) => {
+    setBusy(action);
     try {
-      const q = await fetchJson<QueueItem[]>("/api/factory/queue");
+      await onRun(batch, ad.id, action);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleNotes = async () => {
+    if (!last) return;
+    if (notes) {
+      setNotes(null);
+      return;
+    }
+    setNotesBusy(true);
+    try {
+      setNotes(await get<NoteRow[]>(`notes?url=${encodeURIComponent(last.url)}`));
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setNotesBusy(false);
+    }
+  };
+
+  const seek = (t: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = t;
+    void v.play().catch(() => {});
+  };
+
+  return (
+    <Card className="gap-0 overflow-hidden py-0">
+      {ad.video ? (
+        <video
+          ref={videoRef}
+          src={`${factoryUrl}/media/${encodeURI(ad.video)}`}
+          poster={`${factoryUrl}/api/poster?v=${encodeURIComponent(ad.video)}`}
+          controls
+          preload="metadata"
+          className="aspect-[9/16] max-h-[420px] w-full bg-black object-contain"
+        />
+      ) : (
+        <div className="grid aspect-[9/16] max-h-[420px] place-items-center bg-muted/40 text-xs text-muted-foreground">
+          No render yet
+        </div>
+      )}
+      <CardContent className="space-y-3 py-3.5">
+        <p className="text-sm leading-snug font-medium">{ad.title}</p>
+        <div className="flex flex-wrap gap-1.5">
+          <Pill tone="ring">{ad.kind}</Pill>
+          <Pill tone="ring">
+            {ad.segs} {ad.kind === "3d" ? "lines" : "TH lines"}
+          </Pill>
+          {ad.kind !== "3d" && <Pill tone="ring">{ad.broll} B-roll</Pill>}
+          {ad.running.map((r) => (
+            <Pill key={r} tone="warn">
+              {r}…
+            </Pill>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!!busy}
+            onClick={() => void act("generate")}
+          >
+            Generate
+          </Button>
+          <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void act("render")}>
+            Render
+          </Button>
+          <Button size="sm" disabled={!!busy} onClick={() => void act("publish")}>
+            {busy === "publish" && <Loader2Icon className="animate-spin" />}
+            Publish {last ? `v${ad.links.length + 1}` : "v1"}
+          </Button>
+        </div>
+        {ad.links.length > 0 && (
+          <div className="flex flex-wrap gap-2 text-xs">
+            {ad.links.map((l) => (
+              <a
+                key={l.url}
+                href={l.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+              >
+                {l.v}
+              </a>
+            ))}
+          </div>
+        )}
+        {last && (
+          <Button size="sm" variant="ghost" disabled={notesBusy} onClick={() => void toggleNotes()}>
+            {notesBusy && <Loader2Icon className="animate-spin" />}
+            {notes ? `Hide notes on ${last.v}` : `Notes on ${last.v}`}
+          </Button>
+        )}
+        {notes && (
+          <div className="space-y-1 border-t pt-2.5 text-xs">
+            {notes.length === 0 ? (
+              <p className="text-muted-foreground">No notes.</p>
+            ) : (
+              notes.map((n) => (
+                <p key={n.id} className="text-muted-foreground">
+                  <button
+                    type="button"
+                    onClick={() => seek(n.t)}
+                    className="mr-1.5 font-mono text-foreground tabular-nums underline-offset-2 hover:underline"
+                  >
+                    {n.t.toFixed(1)}s
+                  </button>
+                  {n.text}
+                </p>
+              ))
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ─── New ad ─────────────────────────────────────────────────────────────── */
+
+function NewAdTab({
+  factoryUrl,
+  queue,
+  styles,
+  reload,
+}: {
+  factoryUrl: string;
+  queue: QueueItem[];
+  styles: StyleRow[];
+  reload: () => Promise<void>;
+}) {
+  const [filesText, setFilesText] = useState("");
+  const [product, setProduct] = useState<string>(PRODUCTS[0]);
+  const [styleUrl, setStyleUrl] = useState("");
+  const [styleFile, setStyleFile] = useState("");
+  const [styleName, setStyleName] = useState("");
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [brief, setBrief] = useState("");
+  const [script, setScript] = useState("");
+  const [lines, setLines] = useState<Line[]>([]);
+  const [names, setNames] = useState<NamesResp | null>(null);
+  const [message, setMessage] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [splitting, setSplitting] = useState(false);
+  const [queueing, setQueueing] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const files = useMemo(
+    () =>
+      filesText
+        .split("\n")
+        .map((l) => l.trim().replace(/\.(mp4|mov)$/i, ""))
+        .filter(Boolean),
+    [filesText]
+  );
+
+  // "This ad will produce" follows the script as it is typed (same 300 ms debounce as the board).
+  useEffect(() => {
+    if (!script.trim()) {
+      setNames(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      void post<NamesResp>("names", { script })
+        .then(setNames)
+        .catch(() => {});
+    }, 300);
+    return () => clearTimeout(t);
+  }, [script]);
+
+  const editLine = (i: number, key: keyof Line, value: string) =>
+    setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [key]: value } : l)));
+
+  const split = async () => {
+    setSplitting(true);
+    try {
+      setLines(await post<Line[]>("split", { script }));
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setSplitting(false);
+    }
+  };
+
+  const upload = async (file: File) => {
+    setUploading(true);
+    try {
+      const r = await fetchJson<{ path: string; size: number }>(
+        `${API}/upload?name=${encodeURIComponent(file.name)}`,
+        {
+          method: "POST",
+          headers: { "content-type": file.type || "application/octet-stream" },
+          body: file,
+        }
+      );
+      setStyleFile(r.path);
+      setPreview({
+        path: r.path,
+        kind: file.type.startsWith("video") || isVideoFile(file.name) ? "video" : "image",
+        name: file.name,
+      });
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const applyStyle = (s: StyleRow) => {
+    if (s.file) {
+      setStyleFile(s.file);
+      setStyleUrl("");
+      setPreview({ path: s.file, kind: isVideoFile(s.file) ? "video" : "image", name: s.name });
+    } else {
+      setStyleFile("");
+      setStyleUrl(s.url);
+      setPreview(null);
+    }
+  };
+
+  const saveStyle = async () => {
+    const name = styleName.trim();
+    if (!name) {
+      setMessage("Name the style first.");
+      return;
+    }
+    try {
+      const r = await post<{ name: string }>("styles", {
+        name,
+        file: styleFile,
+        url: styleFile ? "" : styleUrl.trim(),
+      });
+      setStyleName("");
+      setMessage(`Saved style: ${r.name}`);
+      await reload();
+    } catch (e) {
+      setMessage(errText(e));
+    }
+  };
+
+  const removeStyle = async (s: StyleRow) => {
+    if (!window.confirm(`Remove “${s.name}” from saved styles? The reference file stays.`)) return;
+    try {
+      await post("styles/delete", { id: s.id });
+      await reload();
+    } catch (e) {
+      toast.error(errText(e));
+    }
+  };
+
+  const addToQueue = async () => {
+    setMessage("");
+    if (!files.length) {
+      setMessage("Paste the file names first.");
+      return;
+    }
+    setQueueing(true);
+    try {
+      let ls = lines;
+      if (!ls.length) {
+        ls = await post<Line[]>("split", { script });
+        setLines(ls);
+      }
+      const name = files[0].replace(/_\d+[A-Z]_\d+x\d+_.+$/, "");
+      const editor = files[0].match(/_\d+x\d+_(.+)$/)?.[1] ?? "Jonah_JonahAI";
+      const r = await post<{ id: string }>("intake", {
+        name,
+        files,
+        product,
+        style_url: styleUrl,
+        style_file: styleFile,
+        brief,
+        editor,
+        script,
+        lines: ls,
+      });
+      setMessage(`Queued: ${r.id}`);
+      await reload();
+    } catch (e) {
+      setMessage(errText(e));
+    } finally {
+      setQueueing(false);
+    }
+  };
+
+  const clear = () => {
+    setFilesText("");
+    setStyleUrl("");
+    setBrief("");
+    setScript("");
+    setStyleName("");
+    setMessage("");
+    setProduct(PRODUCTS[0]);
+    setStyleFile("");
+    setPreview(null);
+    setLines([]);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const hooks = names?.parts.hooks ?? [];
+  const badFiles = files.filter((f) => !/_\d+[A-Z]_\d+x\d+_.+$/.test(f));
+  const warnings: string[] = [];
+  if (badFiles.length) warnings.push(`Not in the …_1A_9x16_Editor format: ${badFiles.join(" | ")}`);
+  if (hooks.length && files.length && hooks.length !== files.length) {
+    warnings.push(`${files.length} file names but ${hooks.length} hooks in the script`);
+  }
+  const fileLabels = files.length
+    ? files
+    : hooks.map((_, i) => `(paste file name for hook ${i + 1})`);
+  const voices = new Set(lines.map((l) => l.speaker)).size;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+        <Card>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="factory-files">File names — one per hook</Label>
+              <Textarea
+                id="factory-files"
+                value={filesText}
+                onChange={(e) => setFilesText(e.target.value)}
+                placeholder={
+                  "Video_J1210_Tincture_1A_9x16_Jonah_JonahAI\nVideo_J1210_Tincture_2A_9x16_Jonah_JonahAI\nVideo_J1210_Tincture_3A_9x16_Jonah_JonahAI"
+                }
+                className="min-h-[96px] font-mono text-xs leading-relaxed"
+              />
+              <p className="text-xs text-muted-foreground">
+                The naming format is …_1A_9x16_Editor; the editor name is read from it.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Product</Label>
+              <Select value={product} onValueChange={(v) => setProduct(v ?? PRODUCTS[0])}>
+                <SelectTrigger className="w-full">
+                  <SelectValue>{product}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {PRODUCTS.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      {p}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="factory-ref">Style reference</Label>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => fileRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    fileRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files[0];
+                  if (f) void upload(f);
+                }}
+                className="grid cursor-pointer place-items-center gap-1.5 rounded-xl border border-dashed px-4 py-5 text-center transition-colors hover:bg-muted/30"
+              >
+                {uploading ? (
+                  <Loader2Icon className="size-5 animate-spin text-muted-foreground" />
+                ) : (
+                  <UploadIcon className="size-5 text-muted-foreground" />
+                )}
+                <p className="text-sm text-muted-foreground">
+                  {uploading ? "Uploading…" : "Click or drop the reference ad here"}
+                </p>
+                <p className="text-xs text-muted-foreground">.mp4 / .mov / .webm / image</p>
+                <input
+                  ref={fileRef}
+                  id="factory-ref"
+                  type="file"
+                  accept="video/*,image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void upload(f);
+                  }}
+                />
+              </div>
+              {preview && (
+                <div className="flex items-center gap-3">
+                  {preview.kind === "video" ? (
+                    <video
+                      src={`${factoryUrl}/media/${encodeURI(preview.path)}`}
+                      controls
+                      className="h-28 rounded-lg border bg-black"
+                    />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={`${factoryUrl}/media/${encodeURI(preview.path)}`}
+                      alt=""
+                      className="h-28 rounded-lg border object-cover"
+                    />
+                  )}
+                  <p className="min-w-0 truncate text-xs text-muted-foreground">✓ {preview.name}</p>
+                </div>
+              )}
+              <Input
+                value={styleUrl}
+                onChange={(e) => setStyleUrl(e.target.value)}
+                placeholder="…or paste a link: https://www.facebook.com/ads/library/?id=…"
+                aria-label="Style reference link"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <p className="label-mono">Saved styles</p>
+              {styles.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  None saved yet — upload or link a reference, name it, then Save style.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {styles.map((s) => (
+                    <span
+                      key={s.id}
+                      className="inline-flex items-center gap-1 rounded-full border bg-card/60 py-0.5 pr-1 pl-2.5 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => applyStyle(s)}
+                        title={s.file || s.url}
+                        className="max-w-44 truncate hover:underline"
+                      >
+                        {s.file ? "🎬" : "🔗"} {s.name}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${s.name}`}
+                        onClick={() => void removeStyle(s)}
+                        className="grid size-4 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                      >
+                        <XIcon className="size-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Input
+                  value={styleName}
+                  onChange={(e) => setStyleName(e.target.value)}
+                  placeholder="Name this reference (e.g. statin-garage)"
+                  aria-label="Style name"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => void saveStyle()}
+                >
+                  Save style
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="factory-brief">Brief (optional)</Label>
+              <Textarea
+                id="factory-brief"
+                value={brief}
+                onChange={(e) => setBrief(e.target.value)}
+                placeholder="Angle, avatar, offer, must-say lines…"
+                className="min-h-[80px]"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="factory-script">Script — paste it, or drop a .txt</Label>
+              <Textarea
+                id="factory-script"
+                value={script}
+                onChange={(e) => setScript(e.target.value)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files[0];
+                  if (f) void f.text().then(setScript);
+                }}
+                placeholder={
+                  "P1 (woman 50s, kitchen): do not buy …\nP2 (man 60s, garage): …\n\n…or plain prose (one speaker)"
+                }
+                className="min-h-[180px] leading-relaxed"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={splitting || !script.trim()}
+                onClick={() => void split()}
+              >
+                {splitting && <Loader2Icon className="animate-spin" />}
+                Smart split into speakers
+              </Button>
+              <Button type="button" disabled={queueing} onClick={() => void addToQueue()}>
+                {queueing && <Loader2Icon className="animate-spin" />}
+                Add to queue
+              </Button>
+              <Button type="button" variant="ghost" onClick={clear}>
+                Clear
+              </Button>
+              {message && <span className="text-xs text-muted-foreground">{message}</span>}
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-display text-lg">This ad will produce</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {warnings.map((w) => (
+                <p key={w} role="alert" className="text-xs text-destructive">
+                  ⚠ {w}
+                </p>
+              ))}
+              {fileLabels.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Paste the script and the file names to see the hooks.
+                </p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {fileLabels.map((f, i) => (
+                    <li key={i}>
+                      <p className="text-sm font-medium">
+                        <span className="text-muted-foreground">Hook {i + 1}</span> →{" "}
+                        <span className="font-mono text-xs break-all">{f}.mp4</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {hooks[i] || `(no hook found — label it 'Hook ${i + 1}:')`}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {names && (
+                <p className="border-t pt-3 text-xs text-muted-foreground">
+                  Body: {names.parts.body.split(/\s+/).filter(Boolean).length} words · CTA:{" "}
+                  {names.parts.cta || "—"}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-display text-lg">Queue</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {queue.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Queue is empty.</p>
+              ) : (
+                <ul className="max-h-[360px] space-y-3 overflow-y-auto">
+                  {queue.map((q) => (
+                    <li key={q.id}>
+                      <div className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                          {q.name || q.id}
+                        </span>
+                        <Pill tone="ring">{q.status ?? "queued"}</Pill>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {q.product} · {(q.lines ?? []).length} lines ·{" "}
+                        {q.style_file ? "🎬 ref uploaded" : q.style_url ? "🔗 ref link" : "no ref"}{" "}
+                        · {new Set((q.lines ?? []).map((l) => l.speaker)).size} voices
+                      </p>
+                      {(q.files ?? []).map((f) => (
+                        <p key={f} className="truncate font-mono text-[11px] text-muted-foreground">
+                          ↳ {f}
+                        </p>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {lines.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center gap-3">
+            <CardTitle className="text-display text-lg">Speakers</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              {voices} voice{voices === 1 ? "" : "s"} · {lines.length} lines
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="w-8 pr-2 pb-2 font-medium">#</th>
+                    <th className="w-20 pr-2 pb-2 font-medium">Part</th>
+                    <th className="w-36 pr-2 pb-2 font-medium">Speaker</th>
+                    <th className="w-44 pr-2 pb-2 font-medium">Who / where</th>
+                    <th className="pb-2 font-medium">Line</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l, i) => (
+                    <tr key={i} className="border-b last:border-0">
+                      <td className="py-1.5 pr-2 text-xs text-muted-foreground tabular-nums">
+                        {i + 1}
+                      </td>
+                      <td className="py-1.5 pr-2 text-xs text-muted-foreground">
+                        {l.section ?? ""}
+                      </td>
+                      <td className="py-1 pr-2">
+                        <Input
+                          aria-label={`Speaker, line ${i + 1}`}
+                          value={l.speaker}
+                          onChange={(e) => editLine(i, "speaker", e.target.value)}
+                          className="h-7 px-1.5 text-xs md:text-xs"
+                        />
+                      </td>
+                      <td className="py-1 pr-2">
+                        <Input
+                          aria-label={`Who or where, line ${i + 1}`}
+                          value={l.who}
+                          onChange={(e) => editLine(i, "who", e.target.value)}
+                          className="h-7 px-1.5 text-xs md:text-xs"
+                        />
+                      </td>
+                      <td className="py-1">
+                        <Textarea
+                          aria-label={`Line ${i + 1}`}
+                          value={l.line}
+                          onChange={(e) => editLine(i, "line", e.target.value)}
+                          rows={1}
+                          className="min-h-0 resize-none px-1.5 py-1 text-xs leading-snug md:text-xs"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/* ─── API card ───────────────────────────────────────────────────────────── */
+
+function apiDocs(baseUrl: string) {
+  const api = `${baseUrl}/api/factory`;
+  return `Base: ${api}
+Header: Authorization: Bearer pst_…
+
+GET  /queue                 queued ads: [{ id, name, status, created, lines, files }]
+GET  /jobs                  running factory jobs + log tail
+GET  /board                 rendered videos with here.now links
+GET  /notes?url=<here.now>  review notes on a cut
+GET  /styles                saved style references: [{ id, name, file, url, created }]
+
+POST /split                 { "script": "**Host:** line\\n**Contestant:** line" }
+                            → [{ section, speaker, who, line }]
+POST /intake                { "name", "files": [..3 file names..], "product", "brief",
+                              "script", "lines" (optional), "editor",
+                              "style_url" | "style_file" }
+                            → the queued item
+POST /names                 { "script", "name", "editor" }
+                            → hooks / body / cta + file names
+POST /styles                { "name", "file" | "url" }
+POST /styles/delete         { "id" }
+POST /run                   { "batch", "ad", "action": "generate" | "render" | "publish" }`;
+}
+
+/* ─── Workspace ──────────────────────────────────────────────────────────── */
+
+export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; baseUrl: string }) {
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("board");
+  const [online, setOnline] = useState<boolean | null>(null);
+  const [board, setBoard] = useState<Record<string, AdRow[]>>({});
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [styles, setStyles] = useState<StyleRow[]>([]);
+  const [jobs, setJobs] = useState<JobRow[]>([]);
+  const [jobsOpen, setJobsOpen] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const [b, q, s] = await Promise.all([
+        get<Record<string, AdRow[]>>("board"),
+        get<QueueItem[]>("queue"),
+        get<StyleRow[]>("styles"),
+      ]);
+      setBoard(b);
       setQueue(q);
+      setStyles(s);
       setOnline(true);
     } catch {
-      setQueue([]);
       setOnline(false);
     }
   }, []);
 
   useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), 10_000);
-    return () => clearInterval(t);
-  }, [load]);
+    void reload();
+  }, [reload]);
 
-  const copy = (text: string) => {
-    void navigator.clipboard.writeText(text);
-    toast.success("Copied");
+  useEffect(() => {
+    const tick = () => {
+      void get<JobRow[]>("jobs")
+        .then(setJobs)
+        .catch(() => {});
+    };
+    tick();
+    const t = setInterval(tick, 5000);
+    return () => clearInterval(t);
+  }, []);
+
+  const running = jobs.filter((j) => j.status === "running").length;
+
+  const run = async (batch: string, ad: string, action: string) => {
+    try {
+      await post("run", { batch, ad, action });
+      setJobsOpen(true);
+      void reload();
+    } catch (e) {
+      toast.error(errText(e));
+    }
   };
 
-  const api = `${baseUrl}/api/factory`;
-  const docs = `Base: ${api}
-Header: Authorization: Bearer pst_…   (create a token on the Account page; the same token works for Omni Zone)
-
-GET  ${api}/queue              → queued ads: [{ id, name, status, created, lines, files }]
-GET  ${api}/jobs               → running factory jobs + log tail
-GET  ${api}/board              → rendered videos with here.now links
-GET  ${api}/notes?url=<here.now url> → review notes on a cut
-
-POST ${api}/split              JSON: { "script": "**Host:** line\\n**Contestant:** line" }
-                               → [{ section, speaker, who, line }]
-POST ${api}/intake             JSON: { "name", "files": [..3 file names..], "product", "brief",
-                                       "script", "lines" (optional — from /split), "editor",
-                                       "style_url" | "style_file" }
-                               → the queued item
-POST ${api}/names              JSON: { "script", "name", "editor" } → hooks/body/cta + file names
-POST ${api}/run                JSON: { "batch", "ad", "action": "generate"|"render"|"publish" }`;
+  const docs = apiDocs(baseUrl);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-      <div className="space-y-6">
-        <Card>
-          <CardHeader className="flex flex-row items-center gap-3">
-            <CardTitle className="text-display text-lg">Ad Factory</CardTitle>
-            <span
-              className={`ml-auto rounded-full border px-2 py-0.5 text-xs ${
-                online ? "border-primary/50 text-primary" : "border-destructive/50 text-destructive"
-              }`}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <div
+          role="tablist"
+          aria-label="Ad Factory view"
+          className="inline-grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+        >
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors",
+                tab === t.id
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
             >
-              {online === null ? "checking…" : online ? "online" : "offline"}
-            </span>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <iframe
-              src={factoryUrl}
-              title="Ad Factory"
-              onLoad={() => setFrameOk(true)}
-              className="h-[78vh] w-full rounded-lg border bg-background"
-            />
-            <p className="text-xs text-muted-foreground">
-              {frameOk === false || online === false
-                ? "Blank panel? Start the Ad Factory on the studio machine: py -3.13 tools/factory/server.py (port 8790)."
-                : `Runs from ${factoryUrl} on the studio machine.`}
-            </p>
-          </CardContent>
-        </Card>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <Pill tone={online === true ? "live" : online === false ? "bad" : "ring"}>
+            <span aria-hidden className="size-1.5 rounded-full bg-current" />
+            {online === null ? "checking…" : online ? "online" : "offline"}
+          </Pill>
+          <Button size="sm" variant="outline" onClick={() => setJobsOpen(true)}>
+            Jobs{running > 0 ? ` (${running})` : ""}
+          </Button>
+        </div>
       </div>
 
-      <div className="space-y-6">
+      {online === false && (
         <Card>
-          <CardHeader className="flex flex-row items-center gap-3">
-            <CardTitle className="text-display text-lg">Queue</CardTitle>
-            <Button size="sm" variant="outline" className="ml-auto" onClick={() => void load()}>
-              Refresh
-            </Button>
-          </CardHeader>
-          <CardContent>
-            {queue === null ? (
-              <p className="text-sm text-muted-foreground">Loading…</p>
-            ) : queue.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {online
-                  ? "Queue is empty."
-                  : "Factory offline — start tools/factory/server.py on the studio machine."}
-              </p>
-            ) : (
-              <ul className="divide-y rounded-lg border">
-                {queue.slice(0, 12).map((q) => (
-                  <li key={q.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                    <span className="min-w-0 truncate">{q.name || q.id}</span>
-                    <span className="ml-auto shrink-0 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
-                      {q.status}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Button size="sm" variant="outline" className="mt-3" onClick={() => copy(api)}>
-              Copy API base URL
-            </Button>
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+            Ad Factory is offline. Start it on the studio machine with{" "}
+            <code className="font-mono text-xs">tools/factory/start.sh</code>.
           </CardContent>
         </Card>
+      )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-display text-lg">API for your AI</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Paste this reference into Claude Code, Codex or any tool that can make HTTP calls.
-              Create a personal token on the Account page and send it as{" "}
-              <code className="font-mono text-xs">Authorization: Bearer pst_…</code>.
-            </p>
-            <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-[11px] leading-relaxed">
-              {docs}
-            </pre>
-            <Button size="sm" variant="outline" onClick={() => copy(docs)}>
+      {online !== false && tab === "board" && (
+        <div className="space-y-8">
+          {Object.entries(board).length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+                <p className="text-sm text-muted-foreground">
+                  {online === null
+                    ? "Connecting to the Ad Factory…"
+                    : "No ad batches yet. Queue one and its rendered cuts show up here."}
+                </p>
+                {online !== null && (
+                  <Button size="sm" onClick={() => setTab("new")}>
+                    New ad
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            Object.entries(board).map(([batch, ads]) => (
+              <section key={batch} className="space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="text-display text-lg">{batch}</h2>
+                  <span className="text-xs text-muted-foreground">
+                    {ads.length} {ads.length === 1 ? "ad" : "ads"}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="ml-auto"
+                    onClick={() => void run(batch, "*", "generate")}
+                  >
+                    Generate missing
+                  </Button>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {ads.map((ad) => (
+                    <AdCard key={ad.id} ad={ad} batch={batch} factoryUrl={factoryUrl} onRun={run} />
+                  ))}
+                </div>
+              </section>
+            ))
+          )}
+        </div>
+      )}
+
+      {online !== false && tab === "new" && (
+        <NewAdTab factoryUrl={factoryUrl} queue={queue} styles={styles} reload={reload} />
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-display text-lg">API for your AI</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Paste this reference into Claude Code, Codex or any tool that can make HTTP calls.
+            Create a personal token on the Account page and send it as{" "}
+            <code className="font-mono text-xs">Authorization: Bearer pst_…</code>
+          </p>
+          <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-[11px] leading-relaxed">
+            {docs}
+          </pre>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => copyText(docs, "API reference")}>
               Copy API reference
             </Button>
-            <p className="text-xs text-muted-foreground">
-              Tokens are managed on the{" "}
-              <a className="underline" href="/account">
-                Account
-              </a>{" "}
-              page.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => copyText(`${baseUrl}/api/factory`, "API base URL")}
+            >
+              Copy API base URL
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Tokens are managed on the{" "}
+            <a className="underline" href="/account">
+              Account
+            </a>{" "}
+            page.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Dialog open={jobsOpen} onOpenChange={setJobsOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-display text-lg">Jobs</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            {jobs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No jobs yet.</p>
+            ) : (
+              jobs.map((j) => (
+                <div key={j.id}>
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">
+                      {j.batch} · {j.ad} · {j.action}
+                    </span>
+                    <Pill tone={jobTone(j.status)}>{j.status}</Pill>
+                  </div>
+                  <pre className="mt-1.5 max-h-[220px] overflow-auto rounded-lg border bg-muted/40 p-2 font-mono text-[11px] whitespace-pre-wrap text-muted-foreground">
+                    {j.tail}
+                  </pre>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
