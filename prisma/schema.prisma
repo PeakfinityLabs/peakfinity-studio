@@ -99,6 +99,7 @@ model User {
   pointsEntries   PointsEntry[]
   rewardsProfile  RewardsProfile?
   apiTokens       ApiToken[]
+  qaRuns          QaRun[]
 
   @@index([status, createdAt])
 }
@@ -508,4 +509,26 @@ model RewardsProfile {
   prestige  Int      @default(0)
   xpOffset  Int      @default(0)
   updatedAt DateTime @updatedAt
+}
+
+/// Video QA (Workspace → Video QA): one uploaded export checked by ffmpeg + Gemini.
+/// The video itself is not kept, only the report.
+model QaRun {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName   String
+  fileSize   Int
+  /// The editor's brief, given to Gemini so it can catch deviations from it.
+  brief      String?
+  /// queued | running | done | failed
+  status     String    @default("queued")
+  /// PASS | PASS_WITH_WARNINGS | FAIL (set when done)
+  verdict    String?
+  report     Json?
+  error      String?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([userId, createdAt])
 }

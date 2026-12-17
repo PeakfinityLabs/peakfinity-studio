@@ -39,7 +39,7 @@ function Row({
   href: string;
   active: boolean;
   accent?: string;
-  glyph?: ModelSlug | "omni-zone" | "overlays";
+  glyph?: ModelSlug | "omni-zone" | "overlays" | "qa";
   icon?: React.ReactNode;
   i: number;
   children: React.ReactNode;
@@ -122,6 +122,15 @@ export function StudioRail() {
         i={i++}
       >
         Overlay Studio
+      </Row>
+      <Row
+        href="/studio/qa"
+        active={pathname === "/studio/qa"}
+        accent={MODEL_ACCENT.WORKSPACE}
+        glyph="qa"
+        i={i++}
+      >
+        Video QA
       </Row>
     </aside>
   );

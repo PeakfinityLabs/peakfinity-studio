@@ -17,7 +17,7 @@ export function ModelGlyph({
   slug,
   className,
 }: {
-  slug: ModelSlug | "omni-zone" | "overlays";
+  slug: ModelSlug | "omni-zone" | "overlays" | "qa";
   className?: string;
 }) {
   return (
@@ -34,7 +34,7 @@ export function ModelGlyph({
   );
 }
 
-const glyphs: Record<ModelSlug | "omni-zone" | "overlays", React.ReactNode> = {
+const glyphs: Record<ModelSlug | "omni-zone" | "overlays" | "qa", React.ReactNode> = {
   // Nano Banana 3 — aperture with an inner ring
   "nano-banana-3": (
     <>
@@ -90,6 +90,13 @@ const glyphs: Record<ModelSlug | "omni-zone" | "overlays", React.ReactNode> = {
     <>
       <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
       <path d="M8 15v-3M12 15V9M16 15v-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </>
+  ),
+  // Video QA — a frame with a check mark
+  qa: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8.5 12.2l2.4 2.4 4.6-4.9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </>
   ),
 };
