@@ -225,8 +225,11 @@ export function JobView({
 
       {typeof projectId === "string" && job.user.id === currentUserId && (
         <p className="text-xs text-muted-foreground">
-          Made in an Omni Zone project —{" "}
-          <Link href={`/omni/${projectId}`} className="underline underline-offset-4">
+          Made in {job.model === "MUSE_VIDEO_2" ? "a Muse Zone" : "an Omni Zone"} project —{" "}
+          <Link
+            href={`/${job.model === "MUSE_VIDEO_2" ? "muse" : "omni"}/${projectId}`}
+            className="underline underline-offset-4"
+          >
             back to the project
           </Link>
         </p>

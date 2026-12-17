@@ -31,8 +31,10 @@ type ProjectRow = {
   coverUrl: string | null;
 };
 
-export function OmniHome({ isAdmin }: { isAdmin: boolean }) {
+export function OmniHome({ isAdmin, zone = "omni" }: { isAdmin: boolean; zone?: "omni" | "muse" }) {
   const router = useRouter();
+  // Muse Zone lists and creates its own projects; same page otherwise.
+  const base = zone === "muse" ? "/muse" : "/omni";
   const [projects, setProjects] = useState<ProjectRow[] | null>(null);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -43,13 +45,13 @@ export function OmniHome({ isAdmin }: { isAdmin: boolean }) {
   const { avatars, reload } = useAvatars();
 
   useEffect(() => {
-    fetchJson<{ projects: ProjectRow[] }>("/api/omni/projects")
+    fetchJson<{ projects: ProjectRow[] }>(`/api/omni/projects?kind=${zone}`)
       .then((d) => setProjects(d.projects))
       .catch((e) => {
         toast.error(e instanceof Error ? e.message : "Could not load projects");
         setProjects([]);
       });
-  }, []);
+  }, [zone]);
 
   const create = async () => {
     setCreating(true);
@@ -61,9 +63,10 @@ export function OmniHome({ isAdmin }: { isAdmin: boolean }) {
           name: name.trim() || "Untitled project",
           aspectRatio,
           avatarIds: projectAvatarIds,
+          kind: zone,
         }),
       });
-      router.push(`/omni/${d.project.id}`);
+      router.push(`${base}/${d.project.id}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not create project");
       setCreating(false);
@@ -99,7 +102,7 @@ export function OmniHome({ isAdmin }: { isAdmin: boolean }) {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {projects.map((p) => (
-              <Link key={p.id} href={`/omni/${p.id}`}>
+              <Link key={p.id} href={`${base}/${p.id}`}>
                 <Card className="lift gap-0 overflow-hidden py-0">
                   <div className="flex aspect-video items-center justify-center bg-muted">
                     {p.coverUrl ? (

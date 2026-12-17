@@ -35,6 +35,8 @@ enum GenModel {
   OMNI_FLASH
   /// Google Nano Banana 3 (via Revana / Server 3).
   NANO_BANANA_3
+  /// Muse Zone generations (Meta Muse Video 2 on fal, 720p).
+  MUSE_VIDEO_2
 }
 
 enum JobType {
@@ -337,6 +339,8 @@ model OmniProject {
   id          String     @id @default(cuid())
   userId      String
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "omni" (Omni Zone) | "muse" (Muse Zone). Same timeline/stitching, different generator.
+  kind        String     @default("omni")
   name        String
   /// "16:9" | "9:16" — also the canvas the stitched export is rendered at.
   aspectRatio String     @default("9:16")

@@ -167,21 +167,29 @@ export default async function StudioPage() {
   const ring = 2 * Math.PI * 42;
 
   // A generation row points at its Omni project, or at the model that made it.
-  const slugFor = (model: string): ModelSlug | "omni-zone" =>
-    model === "OMNI_FLASH" ? "omni-zone" : (SLUG_BY_GEN_MODEL[model] ?? "veo-3");
-  const accentFor = (model: string) =>
+  const slugFor = (model: string): ModelSlug | "omni-zone" | "muse-zone" =>
     model === "OMNI_FLASH"
+      ? "omni-zone"
+      : model === "MUSE_VIDEO_2"
+        ? "muse-zone"
+        : (SLUG_BY_GEN_MODEL[model] ?? "veo-3");
+  const accentFor = (model: string) =>
+    model === "OMNI_FLASH" || model === "MUSE_VIDEO_2"
       ? MODEL_ACCENT.WORKSPACE
       : MODEL_ACCENT[MODELS[SLUG_BY_GEN_MODEL[model] ?? "veo-3"].type];
   const modelLabel = (model: string) =>
-    model === "OMNI_FLASH" ? "Omni Zone" : labelForGenModel(model);
+    model === "OMNI_FLASH"
+      ? "Omni Zone"
+      : model === "MUSE_VIDEO_2"
+        ? "Muse Zone"
+        : labelForGenModel(model);
   // A row opens the generation itself; an Omni clip opens its project instead,
   // unless that project was deleted (clips outlive it in the Library).
   const projectIds = new Set(projects.map((p) => p.id));
-  const hrefFor = (job: { id: string; input: unknown }) => {
+  const hrefFor = (job: { id: string; model: string; input: unknown }) => {
     const projectId = (job.input as { projectId?: unknown } | null)?.projectId;
     return typeof projectId === "string" && projectIds.has(projectId)
-      ? `/omni/${projectId}`
+      ? `/${job.model === "MUSE_VIDEO_2" ? "muse" : "omni"}/${projectId}`
       : `/jobs/${job.id}`;
   };
 

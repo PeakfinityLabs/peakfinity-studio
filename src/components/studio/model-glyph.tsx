@@ -17,7 +17,7 @@ export function ModelGlyph({
   slug,
   className,
 }: {
-  slug: ModelSlug | "omni-zone" | "overlays" | "qa";
+  slug: ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa";
   className?: string;
 }) {
   return (
@@ -34,7 +34,7 @@ export function ModelGlyph({
   );
 }
 
-const glyphs: Record<ModelSlug | "omni-zone" | "overlays" | "qa", React.ReactNode> = {
+const glyphs: Record<ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa", React.ReactNode> = {
   // Nano Banana 3 — aperture with an inner ring
   "nano-banana-3": (
     <>
@@ -83,6 +83,14 @@ const glyphs: Record<ModelSlug | "omni-zone" | "overlays" | "qa", React.ReactNod
       <rect x="9" y="7" width="6" height="10" rx="1.5" fill="currentColor" opacity="0.35" stroke="currentColor" strokeWidth="1.6" />
       <rect x="15" y="7" width="6" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
       <circle cx="12" cy="4" r="1.4" fill="currentColor" />
+    </>
+  ),
+  // Muse Zone — a film frame with a play wedge and a sound wave
+  "muse-zone": (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M8.5 9.2v5.6l4.6-2.8z" fill="currentColor" />
+      <path d="M15.5 10v4M18 8.8v6.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </>
   ),
   // Overlay Studio — a proof card with a bar chart

@@ -406,6 +406,8 @@ export const KLING_LIPSYNC_LABEL = "Voice change (lip-sync)";
 export const VOICE_SWAP_LABEL = "Voice swap";
 /** Omni Zone generations — made inside an Omni project, not a studio page. */
 export const OMNI_FLASH_LABEL = "Omni Flash 1.1";
+/** Muse Zone generations (Meta Muse Video 2 on fal). */
+export const MUSE_VIDEO_2_LABEL = "Muse Video 2";
 /** Retired studio model (replaced by Nano Banana 3); past jobs keep their name. */
 export const NANO_BANANA_2_LABEL = "Nano Banana 2";
 
@@ -422,6 +424,7 @@ export function labelForGenModel(genModel: string): string {
   if (genModel === "VOICE_SWAP") return VOICE_SWAP_LABEL;
   if (genModel === "OMNI_FLASH") return OMNI_FLASH_LABEL;
   if (genModel === "NANO_BANANA_2") return NANO_BANANA_2_LABEL;
+  if (genModel === "MUSE_VIDEO_2") return MUSE_VIDEO_2_LABEL;
   const def = MODEL_SLUGS.map((s) => MODELS[s]).find((m) => m.genModel === genModel);
   return def?.label ?? genModel;
 }

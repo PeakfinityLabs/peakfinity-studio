@@ -41,7 +41,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const { id } = await params;
   const project = await findOwnProject(me, id);
-  if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  // Muse Zone projects generate through /api/muse/projects/<id>/generate.
+  if (!project || project.kind === "muse") return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
   const parsed = omniGenerateSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {

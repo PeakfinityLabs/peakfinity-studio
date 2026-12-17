@@ -11,15 +11,20 @@ const createSchema = z.object({
   name: z.string().trim().min(1, "Name the project").max(80),
   aspectRatio: z.enum(OMNI_ASPECT_RATIOS).default("9:16"),
   avatarIds: z.array(z.string().min(1)).max(MAX_AVATARS).default([]),
+  /** Which zone owns it: Omni Zone (default) or Muse Zone. */
+  kind: z.enum(["omni", "muse"]).default("omni"),
 });
 
+const kindOf = (req: Request) =>
+  new URL(req.url).searchParams.get("kind") === "muse" ? "muse" : "omni";
+
 /** The caller's own projects only — projects are never shared, admins included. */
-export async function GET() {
+export async function GET(req: Request) {
   const me = await apiGuard();
   if (me instanceof NextResponse) return me;
 
   const projects = await prisma.omniProject.findMany({
-    where: { userId: me.id },
+    where: { userId: me.id, kind: kindOf(req) },
     orderBy: { updatedAt: "desc" },
     include: {
       _count: { select: { clips: true } },

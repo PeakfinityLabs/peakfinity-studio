@@ -22,6 +22,7 @@ import { pillStyle, useSlidingPill } from "@/components/ui/sliding-pill";
 import { Trash2Icon } from "lucide-react";
 import { type AvatarRow, NewAvatarDialog, useAvatars } from "@/components/omni/avatar-library";
 import { ClipEditor } from "@/components/omni/clip-editor";
+import { MusePanel } from "@/components/muse/muse-panel";
 import { PreviewDialog, type PreviewItem } from "@/components/omni/preview-dialog";
 import { fetchJson } from "@/lib/http";
 import { cn } from "@/lib/utils";
@@ -76,8 +77,18 @@ const STATUS_LABEL: Record<string, string> = {
 /** Server 3 (Revana) 720p price in dollars — mirrors revanaCostCents in lib/server3.ts. */
 const revanaPrice = (v: OmniVersion, s: number) => (v === "1.1" ? Math.round(s * 3.5 + 18) : Math.round(s * 7.2)) / 100;
 
-export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: string; isAdmin?: boolean }) {
+export function OmniWorkspace({
+  projectId,
+  isAdmin = false,
+  zone = "omni",
+}: {
+  projectId: string;
+  isAdmin?: boolean;
+  /** Muse Zone reuses this timeline/stitching workspace with its own generator panel. */
+  zone?: "omni" | "muse";
+}) {
   const router = useRouter();
+  const home = zone === "muse" ? "/muse" : "/omni";
   const [project, setProject] = useState<ProjectData | null>(null);
   const [generations, setGenerations] = useState<Generation[]>([]);
   const { avatars, reload: reloadAvatars } = useAvatars();
@@ -144,9 +155,9 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
       // A failed background refresh keeps the page; only a failed first load leaves.
       if (loadedRef.current) return;
       toast.error(error instanceof Error ? error.message : "Could not load project");
-      router.push("/omni");
+      router.push(home);
     }
-  }, [projectId, router]);
+  }, [projectId, router, home]);
 
   // Poll while any generation is still running (the server settles it on read).
   const hasOpen = generations.some((g) => g.status === "IN_QUEUE" || g.status === "IN_PROGRESS");
@@ -397,14 +408,16 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
       )
     )
       return;
-    if (await api("", { method: "DELETE" })) router.push("/omni");
+    if (await api("", { method: "DELETE" })) router.push(home);
   };
 
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0">
-          <p className="label-mono mb-1.5">Omni Zone · {project.aspectRatio} project · private</p>
+          <p className="label-mono mb-1.5">
+            {zone === "muse" ? "Muse Zone" : "Omni Zone"} · {project.aspectRatio} project · private
+          </p>
           <h1 className="text-display truncate text-2xl">{project.name}</h1>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
@@ -423,7 +436,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
             variant="outline"
             size="sm"
             nativeButton={false}
-            render={<Link href="/omni">← All projects</Link>}
+            render={<Link href={home}>← All projects</Link>}
           />
         </div>
       </div>
@@ -834,6 +847,9 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
         </div>
 
         {/* ─── Generator panel (Create / Animate / Edit / Extend) ─── */}
+        {zone === "muse" ? (
+          <MusePanel project={project} clips={clips} onGenerated={load} />
+        ) : (
         <Card
           className="h-fit lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)]"
           onKeyDown={(e) => {
@@ -1255,6 +1271,7 @@ export function OmniWorkspace({ projectId, isAdmin = false }: { projectId: strin
             </div>
           </CardContent>
         </Card>
+        )}
       </div>
 
       <PreviewDialog item={preview} portrait={portrait} onClose={() => setPreview(null)} />

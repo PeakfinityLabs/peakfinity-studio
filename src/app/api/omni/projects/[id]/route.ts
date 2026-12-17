@@ -34,7 +34,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 
   const where = {
     userId: me.id,
-    model: "OMNI_FLASH" as const,
+    model: project.kind === "muse" ? ("MUSE_VIDEO_2" as const) : ("OMNI_FLASH" as const),
     input: { path: ["projectId"], equals: id },
   };
   // No provider webhooks: settle this project's open generations on each view.
@@ -61,6 +61,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   return NextResponse.json({
     project: {
       id: project.id,
+      kind: project.kind,
       name: project.name,
       aspectRatio: project.aspectRatio,
       // Drop avatars deleted or made private since they were picked.
