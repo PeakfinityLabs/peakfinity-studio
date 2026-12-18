@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { apiGuard } from "@/lib/authz";
-import { factoryUrl } from "@/lib/factory-endpoint";
+import { factoryNode, factoryUrl } from "@/lib/factory-endpoint";
 
 export const runtime = "nodejs";
 
 /**
- * Proxy to the Ad Factory HTTP API (the Python service on the studio Mac/PC,
- * on the operator's computer, reached at the URL its start script advertises —
- * see lib/factory-endpoint). Lets an editor's AI tool call the factory with a
+ * Proxy to the Ad Factory HTTP API (the Python service `tools/factory/server.py`
+ * on each PC, reached at the tunnel URL that PC announced — see
+ * lib/factory-endpoint). `?node=<id>` picks the PC; without it the most recently
+ * announced one answers. Lets an editor's AI tool call the factory with a
  * personal API token: Authorization: Bearer pst_…
  */
 const ALLOWED = new Set([
@@ -31,11 +32,17 @@ async function proxy(req: Request, path: string[]) {
   if (!ALLOWED.has(p)) {
     return NextResponse.json({ error: "Unknown Ad Factory endpoint" }, { status: 404 });
   }
-  const qs = new URL(req.url).search;
-  const base = await factoryUrl();
+  const url = new URL(req.url);
+  const nodeId = url.searchParams.get("node") || null;
+  if (nodeId && !(await factoryNode(nodeId))) {
+    return NextResponse.json({ error: `Unknown Ad Factory PC "${nodeId}"` }, { status: 404 });
+  }
+  url.searchParams.delete("node");
+  const query = url.searchParams.toString();
+  const base = await factoryUrl(nodeId);
   const isUpload = p === "upload";
   try {
-    const r = await fetch(`${base}/api/${p}${qs}`, {
+    const r = await fetch(`${base}/api/${p}${query ? `?${query}` : ""}`, {
       method: req.method,
       headers:
         req.method === "POST"

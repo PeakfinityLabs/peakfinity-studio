@@ -1,12 +1,21 @@
 import Link from "next/link";
 import { MODEL_ACCENT, ModelGlyph } from "@/components/studio/model-glyph";
 import { FactoryPanel } from "@/components/factory/factory-panel";
-import { factoryUrl } from "@/lib/factory-endpoint";
+import { getSessionUser } from "@/lib/authz";
+import { factoryNodes } from "@/lib/factory-endpoint";
 
 export const metadata = { title: "Ad Factory — Peakfinity Studio" };
 
 export default async function FactoryPage() {
-  const url = await factoryUrl();
+  const me = await getSessionUser();
+  // Every registered Ad Factory computer; `mine` marks the ones under this account.
+  const nodes = (await factoryNodes()).map(({ id, name, url, ownerId, ownerName }) => ({
+    id,
+    name,
+    url,
+    ownerName,
+    mine: ownerId === me?.id,
+  }));
   const baseUrl = process.env.APP_BASE_URL ?? "https://peakfinity-studio.onrender.com";
   return (
     <div className="space-y-8">
@@ -30,7 +39,7 @@ export default async function FactoryPage() {
           ← Studio
         </Link>
       </div>
-      <FactoryPanel factoryUrl={url} baseUrl={baseUrl} />
+      <FactoryPanel nodes={nodes} baseUrl={baseUrl} admin={me?.role === "ADMIN"} />
     </div>
   );
 }

@@ -1,25 +1,26 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiGuard } from "@/lib/authz";
-import { prisma } from "@/lib/db";
-import { factoryUrl } from "@/lib/factory-endpoint";
+import { announceNode, factoryUrl } from "@/lib/factory-endpoint";
 
 export const runtime = "nodejs";
 
-/** GET → the Ad Factory URL Studio is using (any approved user). */
+/** GET → the Ad Factory URL a call without ?node= would use (any approved user). */
 export async function GET() {
   const me = await apiGuard();
   if (me instanceof NextResponse) return me;
   return NextResponse.json({ url: await factoryUrl() });
 }
 
-const schema = z.object({ url: z.string().trim().min(1).max(300) });
+const schema = z.object({
+  id: z.string().trim().max(40).optional(),
+  name: z.string().trim().max(60).optional(),
+  url: z.string().trim().min(1).max(300),
+});
 
 /**
- * POST → the computer running the Ad Factory announces where it is reachable
- * (its tunnel URL). Called by tools/factory/start.sh on that computer, signed
- * with an admin's personal token. Admin only: it decides what /api/factory/*
- * forwards to and what the Ad Factory page embeds.
+ * POST → legacy announce for the studio Mac's start.sh: { url } (id "mac",
+ * name "Studio Mac" unless given). Other PCs announce through /api/factory/nodes.
  */
 export async function POST(req: Request) {
   const me = await apiGuard({ requireAdmin: true });
@@ -34,10 +35,10 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "url must be http:// or https://" }, { status: 400 });
   }
-  await prisma.factoryEndpoint.upsert({
-    where: { id: "current" },
-    create: { id: "current", url },
-    update: { url },
+  const node = await announceNode({
+    id: parsed.data.id || "mac",
+    name: parsed.data.name || "Studio Mac",
+    url,
   });
-  return NextResponse.json({ ok: true, url });
+  return NextResponse.json({ ok: true, url, node: { id: node.id, name: node.name } });
 }

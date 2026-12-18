@@ -27,13 +27,29 @@ import { cn } from "@/lib/utils";
 
 const API = "/api/factory";
 
-const get = <T,>(path: string) => fetchJson<T>(`${API}/${path}`);
-const post = <T,>(path: string, body: unknown = {}) =>
-  fetchJson<T>(`${API}/${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
+type NodeInfo = { id: string; name: string; url: string; ownerName: string | null; mine: boolean };
+
+type Api = {
+  get: <T>(path: string) => Promise<T>;
+  post: <T>(path: string, body?: unknown) => Promise<T>;
+  /** path with ?node=<id> appended: picks the editor's computer for this call */
+  q: (path: string) => string;
+};
+
+function makeApi(nodeId: string): Api {
+  const q = (p: string) =>
+    nodeId ? `${p}${p.includes("?") ? "&" : "?"}node=${encodeURIComponent(nodeId)}` : p;
+  return {
+    get: <T,>(p: string) => fetchJson<T>(`${API}/${q(p)}`),
+    post: <T,>(p: string, body: unknown = {}) =>
+      fetchJson<T>(`${API}/${q(p)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    q,
+  };
+}
 const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
 const PRODUCTS = ["HealthyBlood — Enhanced Support (liver)", "HealthyBlood — Cholesterol Support"];
@@ -122,11 +138,13 @@ function AdCard({
   ad,
   batch,
   factoryUrl,
+  api,
   onRun,
 }: {
   ad: AdRow;
   batch: string;
   factoryUrl: string;
+  api: Api;
   onRun: (batch: string, ad: string, action: string) => Promise<void>;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -152,7 +170,7 @@ function AdCard({
     }
     setNotesBusy(true);
     try {
-      setNotes(await get<NoteRow[]>(`notes?url=${encodeURIComponent(last.url)}`));
+      setNotes(await api.get<NoteRow[]>(`notes?url=${encodeURIComponent(last.url)}`));
     } catch (e) {
       toast.error(errText(e));
     } finally {
@@ -264,11 +282,13 @@ function AdCard({
 
 function NewAdTab({
   factoryUrl,
+  api,
   queue,
   styles,
   reload,
 }: {
   factoryUrl: string;
+  api: Api;
   queue: QueueItem[];
   styles: StyleRow[];
   reload: () => Promise<void>;
@@ -305,12 +325,13 @@ function NewAdTab({
       return;
     }
     const t = setTimeout(() => {
-      void post<NamesResp>("names", { script })
+      void api
+        .post<NamesResp>("names", { script })
         .then(setNames)
         .catch(() => {});
     }, 300);
     return () => clearTimeout(t);
-  }, [script]);
+  }, [script, api]);
 
   const editLine = (i: number, key: keyof Line, value: string) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [key]: value } : l)));
@@ -318,7 +339,7 @@ function NewAdTab({
   const split = async () => {
     setSplitting(true);
     try {
-      setLines(await post<Line[]>("split", { script }));
+      setLines(await api.post<Line[]>("split", { script }));
     } catch (e) {
       toast.error(errText(e));
     } finally {
@@ -330,7 +351,7 @@ function NewAdTab({
     setUploading(true);
     try {
       const r = await fetchJson<{ path: string; size: number }>(
-        `${API}/upload?name=${encodeURIComponent(file.name)}`,
+        `${API}/${api.q(`upload?name=${encodeURIComponent(file.name)}`)}`,
         {
           method: "POST",
           headers: { "content-type": file.type || "application/octet-stream" },
@@ -369,7 +390,7 @@ function NewAdTab({
       return;
     }
     try {
-      const r = await post<{ name: string }>("styles", {
+      const r = await api.post<{ name: string }>("styles", {
         name,
         file: styleFile,
         url: styleFile ? "" : styleUrl.trim(),
@@ -385,7 +406,7 @@ function NewAdTab({
   const removeStyle = async (s: StyleRow) => {
     if (!window.confirm(`Remove “${s.name}” from saved styles? The reference file stays.`)) return;
     try {
-      await post("styles/delete", { id: s.id });
+      await api.post("styles/delete", { id: s.id });
       await reload();
     } catch (e) {
       toast.error(errText(e));
@@ -402,12 +423,12 @@ function NewAdTab({
     try {
       let ls = lines;
       if (!ls.length) {
-        ls = await post<Line[]>("split", { script });
+        ls = await api.post<Line[]>("split", { script });
         setLines(ls);
       }
       const name = files[0].replace(/_\d+[A-Z]_\d+x\d+_.+$/, "");
       const editor = files[0].match(/_\d+x\d+_(.+)$/)?.[1] ?? "Jonah_JonahAI";
-      const r = await post<{ id: string }>("intake", {
+      const r = await api.post<{ id: string }>("intake", {
         name,
         files,
         product,
@@ -809,12 +830,14 @@ function apiDocs(baseUrl: string) {
   const api = `${baseUrl}/api/factory`;
   return `Base: ${api}
 Header: Authorization: Bearer pst_…
+?node=<id>   pick the computer (default = last one to announce; see /nodes)
 
 GET  /queue                 queued ads: [{ id, name, status, created, lines, files }]
 GET  /jobs                  running factory jobs + log tail
 GET  /board                 rendered videos with here.now links
 GET  /notes?url=<here.now>  review notes on a cut
 GET  /styles                saved style references: [{ id, name, file, url, created }]
+GET  /nodes                 Ad Factory computers: [{ id, name, url, ownerName, mine }]
 
 POST /split                 { "script": "**Host:** line\\n**Contestant:** line" }
                             → [{ section, speaker, who, line }]
@@ -826,13 +849,44 @@ POST /names                 { "script", "name", "editor" }
                             → hooks / body / cta + file names
 POST /styles                { "name", "file" | "url" }
 POST /styles/delete         { "id" }
-POST /run                   { "batch", "ad", "action": "generate" | "render" | "publish" }`;
+POST /run                   { "batch", "ad", "action": "generate" | "render" | "publish" }
+POST /nodes                 { "name", "url" } → this computer announces its tunnel (its editor's token)`;
 }
 
 /* ─── Workspace ──────────────────────────────────────────────────────────── */
 
-export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; baseUrl: string }) {
+export function FactoryPanel({
+  nodes,
+  baseUrl,
+  admin = false,
+}: {
+  nodes: NodeInfo[];
+  baseUrl: string;
+  admin?: boolean;
+}) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("board");
+  // Default to your own computer when one is registered under your account.
+  const [nodeId, setNodeId] = useState(() => (nodes.find((n) => n.mine) ?? nodes[0])?.id ?? "");
+  const factoryUrl = nodes.find((n) => n.id === nodeId)?.url ?? "";
+  const api = useMemo(() => makeApi(nodeId), [nodeId]);
+
+  // Remember the computer picked in this browser.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("factory-node");
+      if (saved && nodes.some((n) => n.id === saved)) setNodeId(saved);
+    } catch {
+      /* private mode */
+    }
+  }, [nodes]);
+  const pickNode = (id: string) => {
+    setNodeId(id);
+    try {
+      window.localStorage.setItem("factory-node", id);
+    } catch {
+      /* private mode */
+    }
+  };
   const [online, setOnline] = useState<boolean | null>(null);
   const [board, setBoard] = useState<Record<string, AdRow[]>>({});
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -843,9 +897,9 @@ export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; base
   const reload = useCallback(async () => {
     try {
       const [b, q, s] = await Promise.all([
-        get<Record<string, AdRow[]>>("board"),
-        get<QueueItem[]>("queue"),
-        get<StyleRow[]>("styles"),
+        api.get<Record<string, AdRow[]>>("board"),
+        api.get<QueueItem[]>("queue"),
+        api.get<StyleRow[]>("styles"),
       ]);
       setBoard(b);
       setQueue(q);
@@ -854,28 +908,34 @@ export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; base
     } catch {
       setOnline(false);
     }
-  }, []);
+  }, [api]);
 
   useEffect(() => {
+    setOnline(null);
+    setBoard({});
+    setQueue([]);
+    setStyles([]);
     void reload();
   }, [reload]);
 
   useEffect(() => {
     const tick = () => {
-      void get<JobRow[]>("jobs")
+      void api
+        .get<JobRow[]>("jobs")
         .then(setJobs)
         .catch(() => {});
     };
+    setJobs([]);
     tick();
     const t = setInterval(tick, 5000);
     return () => clearInterval(t);
-  }, []);
+  }, [api]);
 
   const running = jobs.filter((j) => j.status === "running").length;
 
   const run = async (batch: string, ad: string, action: string) => {
     try {
-      await post("run", { batch, ad, action });
+      await api.post("run", { batch, ad, action });
       setJobsOpen(true);
       void reload();
     } catch (e) {
@@ -912,6 +972,24 @@ export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; base
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
+          {nodes.length > 0 && (
+            <Select value={nodeId} onValueChange={(v) => pickNode(v ?? "")}>
+              <SelectTrigger aria-label="Computer" className="min-w-0 max-w-[220px]">
+                <SelectValue>
+                  {nodes.find((n) => n.id === nodeId)?.name ?? "Computer"}
+                  {nodes.find((n) => n.id === nodeId)?.mine ? " · you" : ""}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {nodes.map((n) => (
+                  <SelectItem key={n.id} value={n.id}>
+                    {n.name}
+                    {n.mine ? " · you" : n.ownerName ? ` · ${n.ownerName}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Pill tone={online === true ? "live" : online === false ? "bad" : "ring"}>
             <span aria-hidden className="size-1.5 rounded-full bg-current" />
             {online === null ? "checking…" : online ? "online" : "offline"}
@@ -922,11 +1000,40 @@ export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; base
         </div>
       </div>
 
+      {(!nodes.some((n) => n.mine) && !admin) || nodes.length === 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-display text-lg">Connect this computer</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm text-muted-foreground">
+            <p>
+              Put the launcher in the editor repo as{" "}
+              <code className="font-mono text-xs">tools/factory/go.py</code>, then run it. It needs
+              Python 3.13 and your Studio API token in{" "}
+              <code className="font-mono text-xs">.env</code> as{" "}
+              <code className="font-mono text-xs">PEAKFINITY_STUDIO_TOKEN</code> (Account page).
+            </p>
+            <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-[11px] leading-relaxed">{`# Windows
+curl.exe -L -o tools/factory/go.py ${baseUrl}/factory/go.py
+py -3.13 tools/factory/go.py --name "Your-PC"
+
+# Mac
+curl -L -o tools/factory/go.py ${baseUrl}/factory/go.py
+python3 tools/factory/go.py --name "Your-Mac"`}</pre>
+            <p className="text-xs">
+              It starts the Ad Factory and a tunnel to it, and registers this computer so it shows
+              up in the picker above. Keep the window open.
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {online === false && (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            Ad Factory is offline. Start it on the studio machine with{" "}
-            <code className="font-mono text-xs">tools/factory/start.sh</code>.
+            Ad Factory is offline on this computer. On it, run{" "}
+            <code className="font-mono text-xs">py -3.13 tools/factory/go.py --name …</code> (or
+            start the factory and its tunnel by hand).
           </CardContent>
         </Card>
       )}
@@ -967,7 +1074,14 @@ export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; base
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {ads.map((ad) => (
-                    <AdCard key={ad.id} ad={ad} batch={batch} factoryUrl={factoryUrl} onRun={run} />
+                    <AdCard
+                      key={ad.id}
+                      ad={ad}
+                      batch={batch}
+                      factoryUrl={factoryUrl}
+                      api={api}
+                      onRun={run}
+                    />
                   ))}
                 </div>
               </section>
@@ -977,7 +1091,7 @@ export function FactoryPanel({ factoryUrl, baseUrl }: { factoryUrl: string; base
       )}
 
       {online !== false && tab === "new" && (
-        <NewAdTab factoryUrl={factoryUrl} queue={queue} styles={styles} reload={reload} />
+        <NewAdTab factoryUrl={factoryUrl} api={api} queue={queue} styles={styles} reload={reload} />
       )}
 
       <Card>
