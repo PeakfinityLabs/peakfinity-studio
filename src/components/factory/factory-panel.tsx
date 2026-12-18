@@ -830,7 +830,7 @@ function apiDocs(baseUrl: string) {
   const api = `${baseUrl}/api/factory`;
   return `Base: ${api}
 Header: Authorization: Bearer pst_…
-?node=<id>   pick the computer (default = last one to announce; see /nodes)
+?node=<id>   pick the computer; without it = your own computer (GET /nodes for ids)
 
 GET  /queue                 queued ads: [{ id, name, status, created, lines, files }]
 GET  /jobs                  running factory jobs + log tail
@@ -865,10 +865,11 @@ export function FactoryPanel({
   admin?: boolean;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("board");
-  // Default to your own computer when one is registered under your account.
-  const [nodeId, setNodeId] = useState(() => (nodes.find((n) => n.mine) ?? nodes[0])?.id ?? "");
+  // Only ever preselect your own computer — never someone else's (or an unowned one).
+  const [nodeId, setNodeId] = useState(() => nodes.find((n) => n.mine)?.id ?? "");
   const factoryUrl = nodes.find((n) => n.id === nodeId)?.url ?? "";
   const api = useMemo(() => makeApi(nodeId), [nodeId]);
+  const noNode = nodes.length > 0 && !nodeId;
 
   // Remember the computer picked in this browser.
   useEffect(() => {
@@ -920,21 +921,23 @@ export function FactoryPanel({
     setBoard({});
     setQueue([]);
     setStyles([]);
+    if (!nodeId) return;
     void reload();
-  }, [reload]);
+  }, [reload, nodeId]);
 
   useEffect(() => {
+    setJobs([]);
+    if (!nodeId) return;
     const tick = () => {
       void api
         .get<JobRow[]>("jobs")
         .then(setJobs)
         .catch(() => {});
     };
-    setJobs([]);
     tick();
     const t = setInterval(tick, 5000);
     return () => clearInterval(t);
-  }, [api]);
+  }, [api, nodeId]);
 
   const running = jobs.filter((j) => j.status === "running").length;
 
@@ -995,13 +998,17 @@ export function FactoryPanel({
               </SelectContent>
             </Select>
           )}
-          <Pill tone={online === true ? "live" : online === false ? "bad" : "ring"}>
-            <span aria-hidden className="size-1.5 rounded-full bg-current" />
-            {online === null ? "checking…" : online ? "online" : "offline"}
-          </Pill>
-          <Button size="sm" variant="outline" onClick={() => setJobsOpen(true)}>
-            Jobs{running > 0 ? ` (${running})` : ""}
-          </Button>
+          {nodeId && (
+            <>
+              <Pill tone={online === true ? "live" : online === false ? "bad" : "ring"}>
+                <span aria-hidden className="size-1.5 rounded-full bg-current" />
+                {online === null ? "checking…" : online ? "online" : "offline"}
+              </Pill>
+              <Button size="sm" variant="outline" onClick={() => setJobsOpen(true)}>
+                Jobs{running > 0 ? ` (${running})` : ""}
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1035,7 +1042,16 @@ python3 tools/factory/go.py --name "Your-Mac"`}</pre>
         </Card>
       ) : null}
 
-      {online === false && (
+      {noNode && (
+        <Card>
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+            Pick a computer above, or connect this one below. Nothing runs until a computer is
+            chosen.
+          </CardContent>
+        </Card>
+      )}
+
+      {nodeId && online === false && (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
             Ad Factory is offline on this computer. On it, run{" "}
@@ -1045,7 +1061,7 @@ python3 tools/factory/go.py --name "Your-Mac"`}</pre>
         </Card>
       )}
 
-      {online !== false && tab === "board" && (
+      {nodeId && online !== false && tab === "board" && (
         <div className="space-y-8">
           {Object.entries(board).length === 0 ? (
             <Card>
@@ -1097,7 +1113,7 @@ python3 tools/factory/go.py --name "Your-Mac"`}</pre>
         </div>
       )}
 
-      {online !== false && tab === "new" && (
+      {nodeId && online !== false && tab === "new" && (
         <NewAdTab factoryUrl={factoryUrl} api={api} queue={queue} styles={styles} reload={reload} />
       )}
 

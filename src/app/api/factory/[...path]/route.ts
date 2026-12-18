@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiGuard } from "@/lib/authz";
-import { factoryNode, factoryUrl } from "@/lib/factory-endpoint";
+import { factoryNode, factoryNodes } from "@/lib/factory-endpoint";
 
 export const runtime = "nodejs";
 
@@ -33,13 +33,27 @@ async function proxy(req: Request, path: string[]) {
     return NextResponse.json({ error: "Unknown Ad Factory endpoint" }, { status: 404 });
   }
   const url = new URL(req.url);
-  const nodeId = url.searchParams.get("node") || null;
-  if (nodeId && !(await factoryNode(nodeId))) {
+  let nodeId = url.searchParams.get("node") || null;
+  if (!nodeId) {
+    // No ?node= → only the caller's own computer. Never silently pick someone else's.
+    nodeId = (await factoryNodes()).find((n) => n.ownerId === me.id)?.id ?? null;
+    if (!nodeId) {
+      return NextResponse.json(
+        {
+          error:
+            "No computer given — pass ?node=<id> (GET /api/factory/nodes). Register your own by running tools/factory/go.py with your Studio token.",
+        },
+        { status: 400 }
+      );
+    }
+  }
+  const node = await factoryNode(nodeId);
+  if (!node) {
     return NextResponse.json({ error: `Unknown Ad Factory PC "${nodeId}"` }, { status: 404 });
   }
   url.searchParams.delete("node");
   const query = url.searchParams.toString();
-  const base = await factoryUrl(nodeId);
+  const base = node.url.replace(/\/+$/, "");
   const isUpload = p === "upload";
   try {
     const r = await fetch(`${base}/api/${p}${query ? `?${query}` : ""}`, {

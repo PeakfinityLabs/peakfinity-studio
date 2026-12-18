@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiGuard } from "@/lib/authz";
+import { prisma } from "@/lib/db";
 import { announceNode, factoryNode, factoryNodes, nodeIdOf } from "@/lib/factory-endpoint";
 
 export const runtime = "nodejs";
@@ -65,4 +66,18 @@ export async function POST(req: Request) {
     ok: true,
     node: { id: node.id, name: node.name, url: node.url, ownerName: node.ownerName },
   });
+}
+
+/** DELETE ?id=<node> → forget a computer (its owner, or an admin). */
+export async function DELETE(req: Request) {
+  const me = await apiGuard();
+  if (me instanceof NextResponse) return me;
+  const id = new URL(req.url).searchParams.get("id") ?? "";
+  const existing = await factoryNode(id);
+  if (!existing) return NextResponse.json({ error: "No such computer" }, { status: 404 });
+  if (existing.ownerId !== me.id && me.role !== "ADMIN") {
+    return NextResponse.json({ error: "Not your computer" }, { status: 403 });
+  }
+  await prisma.factoryNode.delete({ where: { id } });
+  return NextResponse.json({ ok: true });
 }
