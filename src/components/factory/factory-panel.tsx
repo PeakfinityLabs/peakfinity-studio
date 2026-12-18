@@ -896,17 +896,22 @@ export function FactoryPanel({
 
   const reload = useCallback(async () => {
     try {
-      const [b, q, s] = await Promise.all([
+      const [b, q] = await Promise.all([
         api.get<Record<string, AdRow[]>>("board"),
         api.get<QueueItem[]>("queue"),
-        api.get<StyleRow[]>("styles"),
       ]);
       setBoard(b);
       setQueue(q);
-      setStyles(s);
       setOnline(true);
     } catch {
       setOnline(false);
+      return;
+    }
+    // Styles live on the computer's disk; an older server.py (no /api/styles) still shows online.
+    try {
+      setStyles(await api.get<StyleRow[]>("styles"));
+    } catch {
+      setStyles([]);
     }
   }, [api]);
 
@@ -1015,10 +1020,12 @@ export function FactoryPanel({
             </p>
             <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-[11px] leading-relaxed">{`# Windows
 curl.exe -L -o tools/factory/go.py ${baseUrl}/factory/go.py
+curl.exe -L -o tools/factory/server.py ${baseUrl}/factory/server.py
 py -3.13 tools/factory/go.py --name "Your-PC"
 
 # Mac
 curl -L -o tools/factory/go.py ${baseUrl}/factory/go.py
+curl -L -o tools/factory/server.py ${baseUrl}/factory/server.py
 python3 tools/factory/go.py --name "Your-Mac"`}</pre>
             <p className="text-xs">
               It starts the Ad Factory and a tunnel to it, and registers this computer so it shows
