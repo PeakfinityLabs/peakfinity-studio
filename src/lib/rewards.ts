@@ -141,7 +141,13 @@ export function splitEditors(cell: string | null): string[] {
     .filter(Boolean);
 }
 
-export type SheetRow = { key: string; tab: string; title: string; editorName: string | null; status: string };
+export type SheetRow = {
+  key: string;
+  tab: string;
+  title: string;
+  editorName: string | null;
+  status: string;
+};
 
 /** One tab's CSV → rows keyed "<gid>:<title>#<n>" (the sheet has no row ids). */
 export function parseTab(gid: string, tabName: string, csv: string): SheetRow[] {
@@ -159,7 +165,13 @@ export function parseTab(gid: string, tabName: string, csv: string): SheetRow[] 
     const base = `${gid}:${normName(title)}`;
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
-    rows.push({ key: `${base}#${n}`, tab: tabName, title, editorName: cell(r, "editor") || null, status: cell(r, "status") });
+    rows.push({
+      key: `${base}#${n}`,
+      tab: tabName,
+      title,
+      editorName: cell(r, "editor") || null,
+      status: cell(r, "status"),
+    });
   }
   return rows;
 }
@@ -183,16 +195,22 @@ export function planRow(row: SheetRow, known: Known | undefined, baseline: boole
 
 async function fetchSheet(): Promise<SheetRow[]> {
   const base = `https://docs.google.com/spreadsheets/d/${SHEET_ID}`;
-  const html = await (await fetch(`${base}/htmlview`, { signal: AbortSignal.timeout(30_000) })).text();
+  const html = await (
+    await fetch(`${base}/htmlview`, { signal: AbortSignal.timeout(30_000) })
+  ).text();
   const tabs = [...html.matchAll(/items\.push\(\{name: "([^"]+)", pageUrl: "[^"]*?gid=(\d+)/g)].map(
     (m) => ({ name: m[1], gid: m[2] })
   );
   if (tabs.length === 0) {
-    throw new Error("Couldn't read the sheet's tabs — is it shared as “Anyone with the link can view”?");
+    throw new Error(
+      "Couldn't read the sheet's tabs — is it shared as “Anyone with the link can view”?"
+    );
   }
   const rows: SheetRow[] = [];
   for (const tab of tabs) {
-    const res = await fetch(`${base}/export?format=csv&gid=${tab.gid}`, { signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(`${base}/export?format=csv&gid=${tab.gid}`, {
+      signal: AbortSignal.timeout(30_000),
+    });
     if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/csv")) {
       throw new Error(`Couldn't download the “${tab.name}” tab (${res.status})`);
     }
@@ -217,12 +235,24 @@ async function doSync(): Promise<SyncResult> {
   const now = new Date();
   try {
     const rows = await fetchSheet(); // throws before any write if the sheet is unreadable
-    const state = await prisma.rewardsSync.upsert({ where: { id: "main" }, create: {}, update: {} });
+    const state = await prisma.rewardsSync.upsert({
+      where: { id: "main" },
+      create: {},
+      update: {},
+    });
     const baseline = !state.baselineAt;
     const known = new Map(
-      (await prisma.sheetCreative.findMany({ select: { key: true, status: true, preexisting: true, approvedAt: true } })).map(
-        (k) => [k.key, k]
-      )
+      (
+        await prisma.sheetCreative.findMany({
+          select: {
+            key: true,
+            status: true,
+            preexisting: true,
+            approvedAt: true,
+            editorName: true,
+          },
+        })
+      ).map((k) => [k.key, k])
     );
     let newApprovals = 0;
     const writes = rows.flatMap((row) => {
@@ -232,11 +262,24 @@ async function doSync(): Promise<SyncResult> {
       const unchanged =
         prev &&
         prev.status === row.status &&
+        prev.editorName === row.editorName &&
         prev.preexisting === plan.preexisting &&
         prev.approvedAt?.getTime() === plan.approvedAt?.getTime();
       if (unchanged) return [];
-      const data = { tab: row.tab, title: row.title, editorName: row.editorName, status: row.status, ...plan };
-      return [prisma.sheetCreative.upsert({ where: { key: row.key }, create: { key: row.key, ...data }, update: data })];
+      const data = {
+        tab: row.tab,
+        title: row.title,
+        editorName: row.editorName,
+        status: row.status,
+        ...plan,
+      };
+      return [
+        prisma.sheetCreative.upsert({
+          where: { key: row.key },
+          create: { key: row.key, ...data },
+          update: data,
+        }),
+      ];
     });
     // Short batches (not one long transaction) so a sync never holds a DB
     // connection for long. Row writes are idempotent, and baselineAt is only
@@ -245,14 +288,23 @@ async function doSync(): Promise<SyncResult> {
     for (let i = 0; i < writes.length; i += 50) await prisma.$transaction(writes.slice(i, i + 50));
     await prisma.rewardsSync.update({
       where: { id: "main" },
-      data: { lastSyncAt: now, lastError: null, rows: rows.length, ...(baseline ? { baselineAt: now } : {}) },
+      data: {
+        lastSyncAt: now,
+        lastError: null,
+        rows: rows.length,
+        ...(baseline ? { baselineAt: now } : {}),
+      },
     });
     const awards = await grantBonuses();
     return { rows: rows.length, newApprovals, awards, baseline };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await prisma.rewardsSync
-      .upsert({ where: { id: "main" }, create: { lastError: message }, update: { lastError: message } })
+      .upsert({
+        where: { id: "main" },
+        create: { lastError: message },
+        update: { lastError: message },
+      })
       .catch(() => {});
     throw error;
   }
@@ -323,9 +375,22 @@ async function grantBonuses(): Promise<number> {
       // The unique (userId, kind, period) makes this award-once, points included.
       await prisma.$transaction([
         prisma.bonusAward.create({
-          data: { userId: e.userId, kind: e.kind, period: e.period, approvals: e.approvals, cashCents: rule.cashCents, points: rule.points },
+          data: {
+            userId: e.userId,
+            kind: e.kind,
+            period: e.period,
+            approvals: e.approvals,
+            cashCents: rule.cashCents,
+            points: rule.points,
+          },
         }),
-        ...(rule.points ? [prisma.pointsEntry.create({ data: { userId: e.userId, delta: rule.points, reason: label } })] : []),
+        ...(rule.points
+          ? [
+              prisma.pointsEntry.create({
+                data: { userId: e.userId, delta: rule.points, reason: label },
+              }),
+            ]
+          : []),
       ]);
       granted++;
     } catch (error) {
@@ -365,11 +430,18 @@ export async function redeemItem(userId: string, itemId: string, by: string) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
     const item = await tx.rewardItem.findUnique({ where: { id: itemId } });
     if (!item || !item.active) throw new RewardsError("That reward isn't available");
-    const ledger = (await tx.pointsEntry.aggregate({ where: { userId }, _sum: { delta: true } }))._sum.delta ?? 0;
+    const ledger =
+      (await tx.pointsEntry.aggregate({ where: { userId }, _sum: { delta: true } }))._sum.delta ??
+      0;
     const available = earned + ledger;
-    if (available < item.costPoints) throw new RewardsError(`Not enough points (${available} of ${item.costPoints})`);
-    await tx.redemption.create({ data: { userId, itemId: item.id, itemName: item.name, costPoints: item.costPoints } });
-    await tx.pointsEntry.create({ data: { userId, delta: -item.costPoints, reason: `Redeemed: ${item.name}`, createdBy: by } });
+    if (available < item.costPoints)
+      throw new RewardsError(`Not enough points (${available} of ${item.costPoints})`);
+    await tx.redemption.create({
+      data: { userId, itemId: item.id, itemName: item.name, costPoints: item.costPoints },
+    });
+    await tx.pointsEntry.create({
+      data: { userId, delta: -item.costPoints, reason: `Redeemed: ${item.name}`, createdBy: by },
+    });
   });
 }
 
@@ -409,13 +481,21 @@ export async function loadStandings(now = new Date()): Promise<Standing[]> {
       const progress = progressFrom(s.lifetime, ledger.get(u.id) ?? 0, profileOf.get(u.id) ?? null);
       return { userId: u.id, name: u.name, ...s, points: progress.points, progress };
     })
-    .sort((a, b) => b.month - a.month || b.week - a.week || b.lifetime - a.lifetime || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        b.month - a.month ||
+        b.week - a.week ||
+        b.lifetime - a.lifetime ||
+        a.name.localeCompare(b.name)
+    );
 }
 
 /** Every editor name in the sheet and who it resolves to (for the mapping table). */
 export async function sheetNames() {
   const [rows, { users, alias, resolve }] = await Promise.all([
-    prisma.sheetCreative.findMany({ select: { editorName: true, approvedAt: true, preexisting: true, voidedAt: true } }),
+    prisma.sheetCreative.findMany({
+      select: { editorName: true, approvedAt: true, preexisting: true, voidedAt: true },
+    }),
     nameResolver(),
   ]);
   const byName = new Map<string, { rows: number; counted: number }>();

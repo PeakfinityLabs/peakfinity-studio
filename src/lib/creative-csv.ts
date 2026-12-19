@@ -90,6 +90,13 @@ export function mapHeaders(header: string[]): Record<string, number> {
       }
     }
   });
+  // The December tab lost its "Editor" header cell while the column still holds the editor
+  // names — it sits right before "Video Link". Read that column instead of dropping every
+  // row's editor (with no editor, an approval can't be credited to anyone).
+  const beforeVideo = map.videoLink === undefined ? -1 : map.videoLink - 1;
+  if (map.editor === undefined && beforeVideo >= 0 && !norm(header[beforeVideo] ?? "")) {
+    map.editor = beforeVideo;
+  }
   return map;
 }
 
