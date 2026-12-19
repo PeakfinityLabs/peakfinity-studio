@@ -89,6 +89,9 @@ type StyleRow = { id: string; name: string; file: string; url: string; created: 
 type Line = { section?: string; speaker: string; who: string; line: string };
 type QueueItem = {
   id: string;
+  type?: string;
+  created?: string;
+  editor?: string;
   status?: string;
   started?: string;
   finished?: string;
@@ -1120,6 +1123,8 @@ export function FactoryPanel({
   }, [reload]);
 
   const running = jobs.filter((j) => j.status === "running").length;
+  // Submitted jobs that don't have a board card yet: shown on the Board as "In production".
+  const activeQueue = queue.filter((q) => q.status !== "done");
 
   const run = async (batch: string, ad: string, action: string) => {
     try {
@@ -1182,15 +1187,96 @@ export function FactoryPanel({
 
       {online !== false && tab === "board" && (
         <div className="space-y-8">
+          {activeQueue.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-display text-lg">In production</h2>
+                <span className="text-xs text-muted-foreground">
+                  {activeQueue.length} submitted {activeQueue.length === 1 ? "job" : "jobs"}
+                </span>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {activeQueue.map((q) => {
+                  const st = q.status ?? "queued";
+                  const running = st === "queued" || st === "working";
+                  const kind =
+                    q.type === "revision"
+                      ? "Revision"
+                      : q.type === "hooks"
+                        ? "Hook variations"
+                        : "First video (1A)";
+                  return (
+                    <Card key={q.id} className="gap-0 overflow-hidden py-0">
+                      <div className="grid aspect-[9/16] max-h-[420px] place-items-center bg-muted/40 p-4 text-center">
+                        {running ? (
+                          <div className="space-y-2">
+                            <Loader2Icon className="mx-auto size-6 animate-spin text-muted-foreground" />
+                            <p className="text-xs text-muted-foreground">
+                              {st === "working"
+                                ? "AI worker is on it…"
+                                : "Queued for the AI worker…"}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-destructive">No video produced</p>
+                        )}
+                      </div>
+                      <CardContent className="space-y-2 py-3.5">
+                        <p className="text-sm leading-snug font-medium">{q.name || q.id}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Pill
+                            tone={
+                              st === "working"
+                                ? "live"
+                                : st === "blocked" || st === "error"
+                                  ? "bad"
+                                  : "warn"
+                            }
+                          >
+                            {st}
+                          </Pill>
+                          <Pill tone="ring">{kind}</Pill>
+                          {q.editor && <Pill tone="ring">{q.editor}</Pill>}
+                        </div>
+                        {running && (
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
+                          </div>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                          {st === "working"
+                            ? "Job launched — the AI worker is on it."
+                            : st === "queued"
+                              ? "Job launched — queued for the AI worker."
+                              : `Stopped: ${q.result || "see the worker log"}`}
+                          {q.created ? ` · submitted ${q.created}` : ""}
+                        </p>
+                        {(q.files ?? []).map((f) => (
+                          <p
+                            key={f}
+                            className="truncate font-mono text-[11px] text-muted-foreground"
+                          >
+                            ↳ {f}
+                          </p>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           {Object.entries(board).length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
                 <p className="text-sm text-muted-foreground">
                   {online === null
                     ? "Connecting to the Ad Factory…"
-                    : "No ad batches yet. Queue one and its rendered cuts show up here."}
+                    : activeQueue.length > 0
+                      ? "No rendered cuts yet — this appears on the board once the job publishes a review link."
+                      : "No ad batches yet. Queue one and its rendered cuts show up here."}
                 </p>
-                {online !== null && (
+                {online !== null && activeQueue.length === 0 && (
                   <Button size="sm" onClick={() => setTab("new")}>
                     New ad
                   </Button>
