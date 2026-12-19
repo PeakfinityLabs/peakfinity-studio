@@ -2,74 +2,33 @@ import { prisma } from "@/lib/db";
 
 export const DEFAULT_FACTORY_URL = "http://127.0.0.1:8790";
 
-export type FactoryNodeInfo = {
-  id: string;
-  name: string;
-  url: string;
-  ownerId: string | null;
-  ownerName: string | null;
-  updatedAt: Date;
-};
-
-/** Every Ad Factory computer that has announced itself, most recent first. */
-export async function factoryNodes(): Promise<FactoryNodeInfo[]> {
-  return prisma.factoryNode.findMany({ orderBy: { updatedAt: "desc" } }).catch(() => []);
-}
-
-/** A node id from a display name: "Studio PC 2" → "studio-pc-2". */
-export function nodeIdOf(value: string): string {
-  return (
-    value
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40) || "default"
-  );
-}
-
 /**
- * The computer an Ad Factory call is for: `nodeId` (`?node=pc-1`) when given,
- * else the most recently announced one. null = nothing has announced yet.
+ * The Ad Factory runs on one central VPS (tools/factory/server.py), reached at
+ * the https URL it announces (POST /api/factory/nodes) — never on an editor's
+ * PC. Falls back to ADFACTORY_URL, then localhost for local development.
  */
-export async function factoryNode(nodeId?: string | null): Promise<FactoryNodeInfo | null> {
-  const rows = await factoryNodes();
-  if (!rows.length) return null;
-  if (nodeId) return rows.find((r) => r.id === nodeId) ?? null;
-  return rows[0];
+export const FACTORY_NODE_ID = "vps";
+
+export async function factoryUrl(): Promise<string> {
+  const row = await prisma.factoryNode
+    .findUnique({ where: { id: FACTORY_NODE_ID } })
+    .catch(() => null);
+  return (row?.url ?? process.env.ADFACTORY_URL ?? DEFAULT_FACTORY_URL).replace(/\/+$/, "");
 }
 
-/** Where calls go for that computer: the announced tunnel, else ADFACTORY_URL, else localhost. */
-export async function factoryUrl(nodeId?: string | null): Promise<string> {
-  const n = await factoryNode(nodeId);
-  return (n?.url ?? process.env.ADFACTORY_URL ?? DEFAULT_FACTORY_URL).replace(/\/+$/, "");
+/** The shared key the VPS accepts as x-factory-key on mutating calls (null = none set). */
+export async function factoryKey(): Promise<string | null> {
+  const row = await prisma.factoryNode
+    .findUnique({ where: { id: FACTORY_NODE_ID }, select: { secret: true } })
+    .catch(() => null);
+  return row?.secret ?? process.env.FACTORY_KEY ?? null;
 }
 
-export type NodeOwner = { id: string; name: string };
-
-/** Announce (or update) a computer's tunnel URL. Existing nodes keep their owner. */
-export async function announceNode(input: {
-  id?: string;
-  name?: string;
-  url: string;
-  owner?: NodeOwner | null;
-}) {
-  const name = (input.name || "").trim().slice(0, 60) || "Ad Factory";
-  const id = nodeIdOf(input.id?.trim() || name);
-  const url = input.url.trim();
-  const existing = await prisma.factoryNode.findUnique({ where: { id } });
-  if (existing) {
-    // An unowned node (the legacy /api/factory/endpoint one) is claimed by whoever announces it.
-    const claim = existing.ownerId == null && input.owner;
-    return prisma.factoryNode.update({
-      where: { id },
-      data: {
-        name,
-        url,
-        ...(claim ? { ownerId: input.owner!.id, ownerName: input.owner!.name } : {}),
-      },
-    });
-  }
-  return prisma.factoryNode.create({
-    data: { id, name, url, ownerId: input.owner?.id ?? null, ownerName: input.owner?.name ?? null },
+/** Announce the VPS URL + its shared key (the VPS calls this with an admin token). */
+export async function announceFactory(url: string, name = "Ad Factory", secret?: string) {
+  return prisma.factoryNode.upsert({
+    where: { id: FACTORY_NODE_ID },
+    create: { id: FACTORY_NODE_ID, name, url, secret },
+    update: secret ? { name, url, secret } : { name, url },
   });
 }

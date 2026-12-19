@@ -2,21 +2,14 @@ import Link from "next/link";
 import { MODEL_ACCENT, ModelGlyph } from "@/components/studio/model-glyph";
 import { FactoryPanel } from "@/components/factory/factory-panel";
 import { getSessionUser } from "@/lib/authz";
-import { factoryNodes } from "@/lib/factory-endpoint";
+import { factoryUrl } from "@/lib/factory-endpoint";
 
 export const metadata = { title: "Ad Factory — Peakfinity Studio" };
 
 export default async function FactoryPage() {
   const me = await getSessionUser();
-  // Every registered Ad Factory computer; `mine` marks the ones under this account.
-  const nodes = (await factoryNodes()).map(({ id, name, url, ownerId, ownerName }) => ({
-    id,
-    name,
-    url,
-    ownerName,
-    mine: ownerId === me?.id,
-  }));
   const baseUrl = process.env.APP_BASE_URL ?? "https://peakfinity-studio.onrender.com";
+  const strategist = (me?.jobTitle ?? "").toLowerCase() === "strategist";
   return (
     <div className="space-y-8">
       <div
@@ -28,8 +21,8 @@ export default async function FactoryPage() {
           <p className="label-mono mb-1.5">Workspace</p>
           <h1 className="text-display text-2xl">Ad Factory</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Queue new ads, follow jobs and review cuts. Editors&apos; AIs can drive it through the
-            token-authenticated API.
+            Submit new ads, review cuts, push revisions and send finished videos to Frame.io.
+            Renders run on the Ad Factory VPS.
           </p>
         </div>
         <Link
@@ -39,7 +32,11 @@ export default async function FactoryPage() {
           ← Studio
         </Link>
       </div>
-      <FactoryPanel nodes={nodes} baseUrl={baseUrl} admin={me?.role === "ADMIN"} />
+      <FactoryPanel
+        factoryUrl={await factoryUrl()}
+        baseUrl={baseUrl}
+        canApprove={me?.role === "ADMIN" || strategist}
+      />
     </div>
   );
 }

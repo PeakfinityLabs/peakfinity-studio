@@ -27,29 +27,28 @@ import { cn } from "@/lib/utils";
 
 const API = "/api/factory";
 
-type NodeInfo = { id: string; name: string; url: string; ownerName: string | null; mine: boolean };
-
 type Api = {
   get: <T>(path: string) => Promise<T>;
   post: <T>(path: string, body?: unknown) => Promise<T>;
-  /** path with ?node=<id> appended: picks the editor's computer for this call */
-  q: (path: string) => string;
 };
 
-function makeApi(nodeId: string): Api {
-  const q = (p: string) =>
-    nodeId ? `${p}${p.includes("?") ? "&" : "?"}node=${encodeURIComponent(nodeId)}` : p;
-  return {
-    get: <T,>(p: string) => fetchJson<T>(`${API}/${q(p)}`),
-    post: <T,>(p: string, body: unknown = {}) =>
-      fetchJson<T>(`${API}/${q(p)}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      }),
-    q,
-  };
-}
+const api: Api = {
+  get: <T,>(p: string) => fetchJson<T>(`${API}/${p}`),
+  post: <T,>(p: string, body: unknown = {}) =>
+    fetchJson<T>(`${API}/${p}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+};
+
+/** Ad lifecycle: editing → in_review (here.now link) → revising → ready. */
+const STATUS_LABEL: Record<string, string> = {
+  editing: "Editing",
+  in_review: "Needs review",
+  revising: "Revising",
+  ready: "Ready",
+};
 const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
 const PRODUCTS = ["HealthyBlood — Enhanced Support (liver)", "HealthyBlood — Cholesterol Support"];
@@ -63,7 +62,13 @@ type AdRow = {
   broll: number;
   links: { v: string; url: string }[];
   running: string[];
+  editor?: string;
+  status?: string;
+  frameUrl?: string | null;
+  pendingHooks?: string[];
 };
+
+type TrackerHit = { row?: string; created?: boolean; title?: string; error?: string };
 type NoteRow = {
   id: string;
   version: string;
@@ -138,20 +143,59 @@ function AdCard({
   ad,
   batch,
   factoryUrl,
-  api,
+  canApprove,
   onRun,
+  onChanged,
 }: {
   ad: AdRow;
   batch: string;
   factoryUrl: string;
-  api: Api;
+  canApprove: boolean;
   onRun: (batch: string, ad: string, action: string) => Promise<void>;
+  onChanged: () => Promise<void> | void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const [notes, setNotes] = useState<NoteRow[] | null>(null);
   const [notesBusy, setNotesBusy] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [revising, setRevising] = useState(false);
   const last = ad.links[ad.links.length - 1];
+  const status = ad.status ?? (last ? "in_review" : "editing");
+
+  /** POST a lifecycle action (revisions/frame/complete/hooks) and report what happened. */
+  const lifecycle = async (action: string, done: (r: Record<string, unknown>) => string) => {
+    setBusy(action);
+    try {
+      // Completed must name the exact reviewed cut (the VPS checks it against Frame.io).
+      const r = await api.post<Record<string, unknown>>(action, {
+        batch,
+        ad: ad.id,
+        ...(action === "complete" ? { version: last?.v } : {}),
+      });
+      const t = r.tracker as TrackerHit | undefined;
+      toast.success(
+        done(r) + (t?.error ? ` (tracker: ${t.error})` : t ? " · tracker updated" : "")
+      );
+      await onChanged();
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const finalDownload = async () => {
+    // 1) upload to Frame.io → Needs Review → <editor> → <ad folder>; 2) download the files.
+    await lifecycle("frame", (r) => `Uploaded to Frame.io (${String(r.files ?? 0)} file(s))`);
+    window.location.href = `${API}/download?batch=${encodeURIComponent(batch)}&ad=${encodeURIComponent(ad.id)}`;
+  };
+
+  const openRevise = async () => {
+    setRevising(true);
+    if (!notes) await toggleNotes();
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   const act = async (action: string) => {
     setBusy(action);
@@ -186,7 +230,7 @@ function AdCard({
   };
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
+    <Card ref={cardRef} className="gap-0 overflow-hidden py-0">
       {ad.video ? (
         <video
           ref={videoRef}
@@ -204,6 +248,10 @@ function AdCard({
       <CardContent className="space-y-3 py-3.5">
         <p className="text-sm leading-snug font-medium">{ad.title}</p>
         <div className="flex flex-wrap gap-1.5">
+          <Pill tone={status === "ready" ? "live" : status === "revising" ? "warn" : "ring"}>
+            {STATUS_LABEL[status] ?? status}
+          </Pill>
+          {ad.editor && <Pill tone="ring">{ad.editor}</Pill>}
           <Pill tone="ring">{ad.kind}</Pill>
           <Pill tone="ring">
             {ad.segs} {ad.kind === "3d" ? "lines" : "TH lines"}
@@ -216,22 +264,103 @@ function AdCard({
           ))}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!!busy}
-            onClick={() => void act("generate")}
-          >
-            Generate
-          </Button>
-          <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void act("render")}>
-            Render
-          </Button>
-          <Button size="sm" disabled={!!busy} onClick={() => void act("publish")}>
-            {busy === "publish" && <Loader2Icon className="animate-spin" />}
-            Publish {last ? `v${ad.links.length + 1}` : "v1"}
-          </Button>
+          {last && status !== "ready" && (
+            <Button size="sm" disabled={!!busy} onClick={() => void openRevise()}>
+              Revise
+            </Button>
+          )}
+          {last && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busy}
+              onClick={() => void finalDownload()}
+            >
+              {busy === "frame" && <Loader2Icon className="animate-spin" />}
+              Final Download
+            </Button>
+          )}
+          {canApprove && last && status !== "ready" && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busy || !ad.frameUrl}
+              title={ad.frameUrl ? undefined : "Final Download uploads it to Frame.io first"}
+              onClick={() =>
+                void lifecycle("complete", () => `Completed ${last.v} — moved to Ready To Launch`)
+              }
+            >
+              {busy === "complete" && <Loader2Icon className="animate-spin" />}
+              Completed
+            </Button>
+          )}
+          {status === "ready" && (ad.pendingHooks?.length ?? 0) > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busy}
+              onClick={() =>
+                void lifecycle(
+                  "hooks",
+                  (r) => `Queued ${(r.files as string[]).length} hook variation(s)`
+                )
+              }
+            >
+              Make {ad.pendingHooks!.length} hook variation
+              {ad.pendingHooks!.length === 1 ? "" : "s"}
+            </Button>
+          )}
+          {!last && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busy}
+              onClick={() => void act("publish")}
+            >
+              {busy === "publish" && <Loader2Icon className="animate-spin" />}
+              Publish v1
+            </Button>
+          )}
         </div>
+        {ad.frameUrl && (
+          <a
+            href={ad.frameUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="block text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          >
+            Frame.io folder
+          </a>
+        )}
+        {revising && last && (
+          <div className="space-y-2 rounded-lg border bg-muted/30 p-2.5 text-xs">
+            <p className="text-muted-foreground">
+              1. Open the review, pin your notes on {last.v}. 2. Push them to the AI.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                render={<a href={last.url} target="_blank" rel="noreferrer" />}
+              >
+                Open here.now ({last.v})
+              </Button>
+              <Button
+                size="sm"
+                disabled={!!busy}
+                onClick={() =>
+                  void lifecycle(
+                    "revisions",
+                    (r) => `Pushed ${String(r.notes ?? 0)} note(s) to the AI`
+                  )
+                }
+              >
+                {busy === "revisions" && <Loader2Icon className="animate-spin" />}
+                Push Revisions
+              </Button>
+            </div>
+          </div>
+        )}
         {ad.links.length > 0 && (
           <div className="flex flex-wrap gap-2 text-xs">
             {ad.links.map((l) => (
@@ -307,6 +436,7 @@ function NewAdTab({
   const [uploading, setUploading] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [queueing, setQueueing] = useState(false);
+  const [notes, setNotes] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const files = useMemo(
@@ -351,7 +481,7 @@ function NewAdTab({
     setUploading(true);
     try {
       const r = await fetchJson<{ path: string; size: number }>(
-        `${API}/${api.q(`upload?name=${encodeURIComponent(file.name)}`)}`,
+        `${API}/upload?name=${encodeURIComponent(file.name)}`,
         {
           method: "POST",
           headers: { "content-type": file.type || "application/octet-stream" },
@@ -427,19 +557,27 @@ function NewAdTab({
         setLines(ls);
       }
       const name = files[0].replace(/_\d+[A-Z]_\d+x\d+_.+$/, "");
-      const editor = files[0].match(/_\d+x\d+_(.+)$/)?.[1] ?? "Jonah_JonahAI";
-      const r = await api.post<{ id: string }>("intake", {
+      // The editor is the last token of the file name (…_9x16_Wardan_Cassie → "Cassie"):
+      // the same name as their Frame.io folder under Needs Review.
+      const editor = (files[0].match(/_\d+x\d+_(.+)$/)?.[1] ?? "Cassie").split("_").pop()!;
+      const r = await api.post<{ id: string; pendingHooks?: string[] }>("submit", {
         name,
         files,
         product,
         style_url: styleUrl,
         style_file: styleFile,
         brief,
+        notes,
         editor,
         script,
         lines: ls,
       });
-      setMessage(`Queued: ${r.id}`);
+      setMessage(
+        `Submitted to the AI: ${r.id}` +
+          (r.pendingHooks?.length
+            ? ` · hook variations (${r.pendingHooks.join(", ")}) come after approval`
+            : "")
+      );
       await reload();
     } catch (e) {
       setMessage(errText(e));
@@ -577,6 +715,10 @@ function NewAdTab({
                 placeholder="…or paste a link: https://www.facebook.com/ads/library/?id=…"
                 aria-label="Style reference link"
               />
+              <p className="text-xs text-muted-foreground">
+                With a reference attached the AI always breaks the reference video down first and
+                edits to its structure (per the editing skills), then follows your script.
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -661,6 +803,17 @@ function NewAdTab({
               />
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="factory-notes">Additional notes (optional)</Label>
+              <Textarea
+                id="factory-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Anything the AI should know before it starts…"
+                className="min-h-[72px] resize-none"
+              />
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -673,7 +826,7 @@ function NewAdTab({
               </Button>
               <Button type="button" disabled={queueing} onClick={() => void addToQueue()}>
                 {queueing && <Loader2Icon className="animate-spin" />}
-                Add to queue
+                Submit
               </Button>
               <Button type="button" variant="ghost" onClick={clear}>
                 Clear
@@ -829,65 +982,48 @@ function NewAdTab({
 function apiDocs(baseUrl: string) {
   const api = `${baseUrl}/api/factory`;
   return `Base: ${api}
-Header: Authorization: Bearer pst_…
-?node=<id>   pick the computer; without it = your own computer (GET /nodes for ids)
+Header: Authorization: Bearer ***
 
-GET  /queue                 queued ads: [{ id, name, status, created, lines, files }]
+GET  /queue                 submitted ads waiting for the AI: [{ id, type, name, status, lines, files, notes }]
 GET  /jobs                  running factory jobs + log tail
-GET  /board                 rendered videos with here.now links
+GET  /board                 rendered videos with here.now links + status (editing|in_review|revising|ready)
+GET  /ad?batch=&ad=         one ad: files, notes, status, editor, frameUrl, pendingHooks
 GET  /notes?url=<here.now>  review notes on a cut
 GET  /styles                saved style references: [{ id, name, file, url, created }]
-GET  /nodes                 Ad Factory computers: [{ id, name, url, ownerName, mine }]
+GET  /download?batch=&ad=   the ad's finished mp4(s) as a .zip
 
 POST /split                 { "script": "**Host:** line\\n**Contestant:** line" }
                             → [{ section, speaker, who, line }]
-POST /intake                { "name", "files": [..3 file names..], "product", "brief",
+POST /submit                { "name", "files": [..file names..], "product", "brief", "notes",
                               "script", "lines" (optional), "editor",
                               "style_url" | "style_file" }
-                            → the queued item
-POST /names                 { "script", "name", "editor" }
-                            → hooks / body / cta + file names
+                            → the queued item. Sends ONE video first (hook 1A); the other
+                              hooks are queued later with POST /hooks once it is approved.
+POST /revisions             { "batch", "ad" } → push the here.now notes on the latest cut to the AI
+POST /frame                 { "batch", "ad" } → upload the finished files to Frame.io
+                              (HealthyBlood → Needs Review → <editor> → <ad folder>)
+POST /complete              { "batch", "ad" } → passed review: move that folder to Ready To Launch
+POST /hooks                 { "batch", "ad" } → after approval: queue the remaining hook variations
+POST /names                 { "script", "name", "editor" } → hooks / body / cta + file names
 POST /styles                { "name", "file" | "url" }
 POST /styles/delete         { "id" }
-POST /run                   { "batch", "ad", "action": "generate" | "render" | "publish" }
-POST /nodes                 { "name", "url" } → this computer announces its tunnel (its editor's token)`;
+POST /run                   { "batch", "ad", "action": "generate" | "render" | "publish" }`;
 }
 
 /* ─── Workspace ──────────────────────────────────────────────────────────── */
 
 export function FactoryPanel({
-  nodes,
+  factoryUrl,
   baseUrl,
-  admin = false,
+  canApprove = false,
 }: {
-  nodes: NodeInfo[];
+  /** the central VPS factory's https URL (media is served from it) */
+  factoryUrl: string;
   baseUrl: string;
-  admin?: boolean;
+  /** admins + strategists: can mark an ad Completed (moves it to Ready To Launch) */
+  canApprove?: boolean;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("board");
-  // Only ever preselect your own computer — never someone else's (or an unowned one).
-  const [nodeId, setNodeId] = useState(() => nodes.find((n) => n.mine)?.id ?? "");
-  const factoryUrl = nodes.find((n) => n.id === nodeId)?.url ?? "";
-  const api = useMemo(() => makeApi(nodeId), [nodeId]);
-  const noNode = nodes.length > 0 && !nodeId;
-
-  // Remember the computer picked in this browser.
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("factory-node");
-      if (saved && nodes.some((n) => n.id === saved)) setNodeId(saved);
-    } catch {
-      /* private mode */
-    }
-  }, [nodes]);
-  const pickNode = (id: string) => {
-    setNodeId(id);
-    try {
-      window.localStorage.setItem("factory-node", id);
-    } catch {
-      /* private mode */
-    }
-  };
   const [online, setOnline] = useState<boolean | null>(null);
   const [board, setBoard] = useState<Record<string, AdRow[]>>({});
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -914,20 +1050,13 @@ export function FactoryPanel({
     } catch {
       setStyles([]);
     }
-  }, [api]);
+  }, []);
 
   useEffect(() => {
-    setOnline(null);
-    setBoard({});
-    setQueue([]);
-    setStyles([]);
-    if (!nodeId) return;
     void reload();
-  }, [reload, nodeId]);
+  }, [reload]);
 
   useEffect(() => {
-    setJobs([]);
-    if (!nodeId) return;
     const tick = () => {
       void api
         .get<JobRow[]>("jobs")
@@ -937,7 +1066,7 @@ export function FactoryPanel({
     tick();
     const t = setInterval(tick, 5000);
     return () => clearInterval(t);
-  }, [api, nodeId]);
+  }, []);
 
   const running = jobs.filter((j) => j.status === "running").length;
 
@@ -980,88 +1109,27 @@ export function FactoryPanel({
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {nodes.length > 0 && (
-            <Select value={nodeId} onValueChange={(v) => pickNode(v ?? "")}>
-              <SelectTrigger aria-label="Computer" className="min-w-0 max-w-[220px]">
-                <SelectValue>
-                  {nodes.find((n) => n.id === nodeId)?.name ?? "Computer"}
-                  {nodes.find((n) => n.id === nodeId)?.mine ? " · you" : ""}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {nodes.map((n) => (
-                  <SelectItem key={n.id} value={n.id}>
-                    {n.name}
-                    {n.mine ? " · you" : n.ownerName ? ` · ${n.ownerName}` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          {nodeId && (
-            <>
-              <Pill tone={online === true ? "live" : online === false ? "bad" : "ring"}>
-                <span aria-hidden className="size-1.5 rounded-full bg-current" />
-                {online === null ? "checking…" : online ? "online" : "offline"}
-              </Pill>
-              <Button size="sm" variant="outline" onClick={() => setJobsOpen(true)}>
-                Jobs{running > 0 ? ` (${running})` : ""}
-              </Button>
-            </>
-          )}
+          <Pill tone={online === true ? "live" : online === false ? "bad" : "ring"}>
+            <span aria-hidden className="size-1.5 rounded-full bg-current" />
+            {online === null ? "checking…" : online ? "online" : "offline"}
+          </Pill>
+          <Button size="sm" variant="outline" onClick={() => setJobsOpen(true)}>
+            Jobs{running > 0 ? ` (${running})` : ""}
+          </Button>
         </div>
       </div>
 
-      {(!nodes.some((n) => n.mine) && !admin) || nodes.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-display text-lg">Connect this computer</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm text-muted-foreground">
-            <p>
-              Put the launcher in the editor repo as{" "}
-              <code className="font-mono text-xs">tools/factory/go.py</code>, then run it. It needs
-              Python 3.13 and your Studio API token in{" "}
-              <code className="font-mono text-xs">.env</code> as{" "}
-              <code className="font-mono text-xs">PEAKFINITY_STUDIO_TOKEN</code> (Account page).
-            </p>
-            <pre className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-[11px] leading-relaxed">{`# Windows
-curl.exe -L -o tools/factory/go.py ${baseUrl}/factory/go.py
-curl.exe -L -o tools/factory/server.py ${baseUrl}/factory/server.py
-py -3.13 tools/factory/go.py --name "Your-PC"
-
-# Mac
-curl -L -o tools/factory/go.py ${baseUrl}/factory/go.py
-curl -L -o tools/factory/server.py ${baseUrl}/factory/server.py
-python3 tools/factory/go.py --name "Your-Mac"`}</pre>
-            <p className="text-xs">
-              It starts the Ad Factory and a tunnel to it, and registers this computer so it shows
-              up in the picker above. Keep the window open.
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {noNode && (
+      {online === false && (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            Pick a computer above, or connect this one below. Nothing runs until a computer is
-            chosen.
+            The Ad Factory on the VPS is not answering. It runs as the{" "}
+            <code className="font-mono text-xs">adfactory</code> service at{" "}
+            <code className="font-mono text-xs">{factoryUrl || baseUrl}</code>.
           </CardContent>
         </Card>
       )}
 
-      {nodeId && online === false && (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            Ad Factory is offline on this computer. On it, run{" "}
-            <code className="font-mono text-xs">py -3.13 tools/factory/go.py --name …</code> (or
-            start the factory and its tunnel by hand).
-          </CardContent>
-        </Card>
-      )}
-
-      {nodeId && online !== false && tab === "board" && (
+      {online !== false && tab === "board" && (
         <div className="space-y-8">
           {Object.entries(board).length === 0 ? (
             <Card>
@@ -1102,8 +1170,9 @@ python3 tools/factory/go.py --name "Your-Mac"`}</pre>
                       ad={ad}
                       batch={batch}
                       factoryUrl={factoryUrl}
-                      api={api}
+                      canApprove={canApprove}
                       onRun={run}
+                      onChanged={reload}
                     />
                   ))}
                 </div>
@@ -1113,7 +1182,7 @@ python3 tools/factory/go.py --name "Your-Mac"`}</pre>
         </div>
       )}
 
-      {nodeId && online !== false && tab === "new" && (
+      {online !== false && tab === "new" && (
         <NewAdTab factoryUrl={factoryUrl} api={api} queue={queue} styles={styles} reload={reload} />
       )}
 

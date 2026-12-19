@@ -129,7 +129,9 @@ model FactoryNode {
   id         String   @id
   name       String
   url        String
-  /// The Studio user whose computer this is (editors announce with their own token).
+  /// Shared key the VPS sends as x-factory-key with every mutating call (FACTORY_KEY).
+  secret     String?
+  /// Kept for older rows (per-computer nodes); the single "vps" node has no owner.
   ownerId    String?
   ownerName  String?
   updatedAt  DateTime @updatedAt
