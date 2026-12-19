@@ -90,6 +90,9 @@ type Line = { section?: string; speaker: string; who: string; line: string };
 type QueueItem = {
   id: string;
   status?: string;
+  started?: string;
+  finished?: string;
+  result?: string;
   name?: string;
   product?: string;
   style_url?: string;
@@ -436,6 +439,7 @@ function NewAdTab({
   const [uploading, setUploading] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [queueing, setQueueing] = useState(false);
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -572,6 +576,7 @@ function NewAdTab({
         script,
         lines: ls,
       });
+      setSubmittedId(r.id);
       setMessage(
         `Submitted to the AI: ${r.id}` +
           (r.pendingHooks?.length
@@ -587,6 +592,7 @@ function NewAdTab({
   };
 
   const clear = () => {
+    setSubmittedId(null);
     setFilesText("");
     setStyleUrl("");
     setBrief("");
@@ -600,6 +606,10 @@ function NewAdTab({
     if (fileRef.current) fileRef.current.value = "";
   };
 
+  // What happened to the job we just submitted (the queue is polled by FactoryPanel).
+  const job = submittedId ? queue.find((q) => q.id === submittedId) : undefined;
+  const jobState = job?.status ?? (submittedId ? "queued" : undefined);
+  const running = jobState === "queued" || jobState === "working";
   const hooks = names?.parts.hooks ?? [];
   const badFiles = files.filter((f) => !/_\d+[A-Z]_\d+x\d+_.+$/.test(f));
   const warnings: string[] = [];
@@ -824,15 +834,42 @@ function NewAdTab({
                 {splitting && <Loader2Icon className="animate-spin" />}
                 Smart split into speakers
               </Button>
-              <Button type="button" disabled={queueing} onClick={() => void addToQueue()}>
-                {queueing && <Loader2Icon className="animate-spin" />}
-                Submit
+              <Button
+                type="button"
+                disabled={queueing || !!submittedId}
+                onClick={() => void addToQueue()}
+              >
+                {(queueing || running) && <Loader2Icon className="animate-spin" />}
+                {submittedId ? "Submitted" : "Submit"}
               </Button>
               <Button type="button" variant="ghost" onClick={clear}>
                 Clear
               </Button>
               {message && <span className="text-xs text-muted-foreground">{message}</span>}
             </div>
+
+            {submittedId && (
+              <div role="status" aria-live="polite" className="space-y-1.5">
+                {running && (
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {jobState === "working"
+                    ? "Job launched — the AI worker is on it."
+                    : jobState === "queued"
+                      ? "Job launched — queued for the AI worker."
+                      : jobState === "done"
+                        ? "Job finished — the cut appears on the Board once published."
+                        : jobState === "blocked"
+                          ? `Blocked: ${job?.result ?? "see the worker log"}`
+                          : jobState === "error"
+                            ? `Worker error: ${job?.result ?? "see the worker log"}`
+                            : "Job finished."}
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -890,7 +927,19 @@ function NewAdTab({
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">
                           {q.name || q.id}
                         </span>
-                        <Pill tone="ring">{q.status ?? "queued"}</Pill>
+                        <Pill
+                          tone={
+                            q.status === "working"
+                              ? "live"
+                              : q.status === "blocked" || q.status === "error"
+                                ? "bad"
+                                : q.status === "done"
+                                  ? "ring"
+                                  : "warn"
+                          }
+                        >
+                          {q.status ?? "queued"}
+                        </Pill>
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {q.product} · {(q.lines ?? []).length} lines ·{" "}
@@ -1062,11 +1111,13 @@ export function FactoryPanel({
         .get<JobRow[]>("jobs")
         .then(setJobs)
         .catch(() => {});
+      // queue + board carry the worker states (queued → working → done / blocked)
+      void reload();
     };
     tick();
     const t = setInterval(tick, 5000);
     return () => clearInterval(t);
-  }, []);
+  }, [reload]);
 
   const running = jobs.filter((j) => j.status === "running").length;
 
