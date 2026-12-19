@@ -12,7 +12,7 @@ import {
 } from "@/lib/muse";
 import { findOwnProject, visibleAvatarsWhere } from "@/lib/omni-server";
 import { publicVideoWindow } from "@/lib/omni-video";
-import { checkRateLimit, GENERATE_LIMIT } from "@/lib/rate-limit";
+import { generationLimitResponse } from "@/lib/generate-limit";
 import { hostDataUri } from "@/lib/server3";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -32,13 +32,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (me instanceof NextResponse) return me;
 
   // Same per-user budget as every other generate route.
-  const limit = checkRateLimit(`generate:${me.id}`, GENERATE_LIMIT, 60_000);
-  if (!limit.allowed) {
-    return NextResponse.json(
-      { error: `Rate limit reached — try again in ${limit.retryAfterSeconds}s` },
-      { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }
-    );
-  }
+  const limited = await generationLimitResponse(me.id);
+  if (limited) return limited;
 
   const { id } = await params;
   const project = await findOwnProject(me, id);

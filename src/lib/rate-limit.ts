@@ -1,6 +1,7 @@
 import "server-only";
 
-/** Generations per user per minute: one shared bucket for every route that starts a paid job. */
+/** Generations per user per minute (change-voice). Generation routes use the per-user
+ *  in-flight cap instead: lib/generate-limit (50 queued + running, all models). */
 export const GENERATE_LIMIT = 50;
 
 // Sliding-window in-memory rate limiter. Fine for a single Render instance;

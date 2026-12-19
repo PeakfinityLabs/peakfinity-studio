@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
 import { apiGuard } from "@/lib/authz";
 import { prisma } from "@/lib/db";
-import { checkRateLimit, GENERATE_LIMIT } from "@/lib/rate-limit";
+import { generationLimitResponse } from "@/lib/generate-limit";
 import { omniCostCents, omniEndpoint, omniGenerateSchema } from "@/lib/omni";
 import { findOwnProject, visibleAvatarsWhere } from "@/lib/omni-server";
 import { submitJob, toAspect, type OmnirouterInput } from "@/lib/omnirouter";
 import { fal, falWebhookUrl } from "@/lib/fal/client";
 import { falErrorMessage } from "@/lib/fal/errors";
 import { FAL_OMNI_CENTS_PER_SECOND, falOmni, type OmniFalRequest } from "@/lib/server2";
-import { REVANA_MODELS, REVANA_PREFIX, hostDataUri, revanaCostCents, submitRevana } from "@/lib/server3";
+import {
+  REVANA_MODELS,
+  REVANA_PREFIX,
+  hostDataUri,
+  revanaCostCents,
+  submitRevana,
+} from "@/lib/server3";
 import { MAX_SOURCE_VIDEO_SECONDS } from "@/lib/omni";
 import { publicVideoWindow } from "@/lib/omni-video";
 import type { Prisma } from "@/generated/prisma/client";
@@ -16,7 +22,11 @@ import type { Prisma } from "@/generated/prisma/client";
 export const runtime = "nodejs";
 
 /** Omni version → omnirouter model id. */
-const OMNI_MODEL_ID = { "1.1": "omni-flash", "1.2": "omni-flash-1-2", "1.2vp": "omni-flash-1-2-vp" } as const;
+const OMNI_MODEL_ID = {
+  "1.1": "omni-flash",
+  "1.2": "omni-flash-1-2",
+  "1.2vp": "omni-flash-1-2-vp",
+} as const;
 
 /**
  * Omni Flash 1.1 generation (via omnirouter). Mode → provider input:
@@ -31,18 +41,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (me instanceof NextResponse) return me;
 
   // Same per-user budget as the studio's generate route.
-  const limit = checkRateLimit(`generate:${me.id}`, GENERATE_LIMIT, 60_000);
-  if (!limit.allowed) {
-    return NextResponse.json(
-      { error: `Rate limit reached — try again in ${limit.retryAfterSeconds}s` },
-      { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }
-    );
-  }
+  const limited = await generationLimitResponse(me.id);
+  if (limited) return limited;
 
   const { id } = await params;
   const project = await findOwnProject(me, id);
   // Muse Zone projects generate through /api/muse/projects/<id>/generate.
-  if (!project || project.kind === "muse") return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  if (!project || project.kind === "muse")
+    return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
   const parsed = omniGenerateSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
@@ -115,14 +121,26 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         (a) => `data:${a.imageType};base64,${Buffer.from(a.imageData).toString("base64")}`
       );
       const refs = [...avatarRefs, ...rest.image_urls];
-      falReq = { mode: "create", prompt: rest.prompt, aspect: rest.aspect_ratio, seconds, images: refs };
+      falReq = {
+        mode: "create",
+        prompt: rest.prompt,
+        aspect: rest.aspect_ratio,
+        seconds,
+        images: refs,
+      };
       providerInput = {
         ...base,
         duration_sec: Number(rest.duration),
         ...(refs.length ? { reference_image_urls: refs } : {}),
       };
     } else if (rest.mode === "animate") {
-      falReq = { mode: "animate", prompt: rest.prompt, aspect: rest.aspect_ratio, seconds, image: rest.image_url! };
+      falReq = {
+        mode: "animate",
+        prompt: rest.prompt,
+        aspect: rest.aspect_ratio,
+        seconds,
+        image: rest.image_url!,
+      };
       providerInput = {
         ...base,
         duration_sec: Number(rest.duration),
@@ -140,7 +158,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       falReq =
         rest.mode === "edit"
           ? { mode: "edit", prompt: rest.prompt, video: window.url }
-          : { mode: "extend", prompt: rest.prompt, video: window.url, seconds: Number(rest.duration) };
+          : {
+              mode: "extend",
+              prompt: rest.prompt,
+              video: window.url,
+              seconds: Number(rest.duration),
+            };
       providerInput = {
         ...base,
         reference_video_url: window.url,
@@ -165,13 +188,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (rest.server === "3") {
       // Revana: one request shape for every mode; media must be public https.
       if (rest.model === "1.2vp") {
-        return NextResponse.json({ error: "Server 3 runs Omni 1.1 and 1.2 (not 1.2 VP)." }, { status: 400 });
+        return NextResponse.json(
+          { error: "Server 3 runs Omni 1.1 and 1.2 (not 1.2 VP)." },
+          { status: 400 }
+        );
       }
       const model = REVANA_MODELS[rest.model === "1.1" ? "omni-1.1" : "omni-1.2"];
-      const input: Record<string, unknown> = { prompt: rest.prompt, aspect_ratio: rest.aspect_ratio, resolution: "720p" };
+      const input: Record<string, unknown> = {
+        prompt: rest.prompt,
+        aspect_ratio: rest.aspect_ratio,
+        resolution: "720p",
+      };
       if (falReq!.mode === "create") {
         input.duration = seconds;
-        if (falReq!.images.length) input.image_urls = await Promise.all(falReq!.images.map(hostDataUri));
+        if (falReq!.images.length)
+          input.image_urls = await Promise.all(falReq!.images.map(hostDataUri));
       } else if (falReq!.mode === "animate") {
         input.duration = seconds;
         input.image_url = falReq!.image;
@@ -195,13 +226,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (req2.input.duration) seconds = Number(req2.input.duration);
       endpoint = req2.endpoint;
       costCents = seconds * FAL_OMNI_CENTS_PER_SECOND;
-      remoteId = (await fal.queue.submit(endpoint, { input: req2.input, webhookUrl: falWebhookUrl() })).request_id;
+      remoteId = (
+        await fal.queue.submit(endpoint, { input: req2.input, webhookUrl: falWebhookUrl() })
+      ).request_id;
     } else {
       remoteId = (await submitJob(OMNI_MODEL_ID[rest.model], providerInput)).id;
     }
   } catch (error) {
     const message =
-      rest.server === "2" ? falErrorMessage(error) : error instanceof Error ? error.message : "submission failed";
+      rest.server === "2"
+        ? falErrorMessage(error)
+        : error instanceof Error
+          ? error.message
+          : "submission failed";
     const provider = rest.server === "3" ? "Revana (Server 3)" : "Omni Flash";
     return NextResponse.json(
       { error: `${provider} rejected the request: ${message}` },

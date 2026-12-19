@@ -6,7 +6,7 @@ import { modelFromEndpoint, submitJob, toAspect } from "@/lib/omnirouter";
 import { FAL_VEO_CENTS_PER_SECOND, falVeo, isServer2 } from "@/lib/server2";
 import { REVANA_MODELS, REVANA_PREFIX, revanaCostCents, submitRevana } from "@/lib/server3";
 import { isModelSlug, MODELS } from "@/lib/models/registry";
-import { checkRateLimit, GENERATE_LIMIT } from "@/lib/rate-limit";
+import { generationLimitResponse } from "@/lib/generate-limit";
 import { engineAvailable } from "@/lib/voice/providers";
 import { MAX_LIPSYNC_SOURCE_SECONDS } from "@/lib/voice/revoice";
 import { z } from "zod";
@@ -42,13 +42,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ model: 
   const me = await apiGuard();
   if (me instanceof NextResponse) return me;
 
-  const limit = checkRateLimit(`generate:${me.id}`, GENERATE_LIMIT, 60_000);
-  if (!limit.allowed) {
-    return NextResponse.json(
-      { error: `Rate limit reached — try again in ${limit.retryAfterSeconds}s` },
-      { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }
-    );
-  }
+  const limited = await generationLimitResponse(me.id);
+  if (limited) return limited;
 
   const { model: slug } = await params;
   if (!isModelSlug(slug)) {
@@ -106,7 +101,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ model: 
     }
     if (!(await engineAvailable(voice.provider))) {
       return NextResponse.json(
-        { error: `${voice.provider === "ELEVENLABS" ? "ElevenLabs" : "MiniMax"} is not configured.` },
+        {
+          error: `${voice.provider === "ELEVENLABS" ? "ElevenLabs" : "MiniMax"} is not configured.`,
+        },
         { status: 503 }
       );
     }
@@ -151,11 +148,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ model: 
         duration: 8,
         resolution: "720p",
         image_url: typeof modelParams.image_url === "string" ? modelParams.image_url : undefined,
-        end_image_url: typeof modelParams.end_image_url === "string" ? modelParams.end_image_url : undefined,
+        end_image_url:
+          typeof modelParams.end_image_url === "string" ? modelParams.end_image_url : undefined,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "submission failed";
-      return NextResponse.json({ error: `${def.label} (Server 3) rejected the request: ${message}` }, { status: 502 });
+      return NextResponse.json(
+        { error: `${def.label} (Server 3) rejected the request: ${message}` },
+        { status: 502 }
+      );
     }
   } else if (def.provider === "revana") {
     // Nano Banana 3 runs on Revana only; same polling path as Server 3 video jobs.
@@ -163,7 +164,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ model: 
       falRequestId = await submitRevana(REVANA_MODELS["nano-banana-3"], falInput);
     } catch (error) {
       const message = error instanceof Error ? error.message : "submission failed";
-      return NextResponse.json({ error: `${def.label} rejected the request: ${message}` }, { status: 502 });
+      return NextResponse.json(
+        { error: `${def.label} rejected the request: ${message}` },
+        { status: 502 }
+      );
     }
   } else if (def.provider === "omnirouter" && !viaServer2) {
     try {
@@ -181,7 +185,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ model: 
       falRequestId = submitted.id;
     } catch (error) {
       const message = error instanceof Error ? error.message : "submission failed";
-      return NextResponse.json({ error: `${def.label} rejected the request: ${message}` }, { status: 502 });
+      return NextResponse.json(
+        { error: `${def.label} rejected the request: ${message}` },
+        { status: 502 }
+      );
     }
   } else {
     try {

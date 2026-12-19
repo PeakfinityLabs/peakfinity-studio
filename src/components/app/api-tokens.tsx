@@ -7,7 +7,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { fetchJson } from "@/lib/http";
 
-type Token = { id: string; name: string; last4: string; lastUsedAt: string | null; createdAt: string };
+type Token = {
+  id: string;
+  name: string;
+  last4: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+};
 
 /** Personal API tokens for scripts. The raw value is shown once, right after creation. */
 export function ApiTokens({ baseUrl }: { baseUrl: string }) {
@@ -63,15 +69,23 @@ export function ApiTokens({ baseUrl }: { baseUrl: string }) {
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">
           Lets a script on your computer use Omni Zone as you. Send it as{" "}
-          <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>. Treat it like a
-          password: anyone with it can generate on your account.
+          <code className="font-mono text-xs">Authorization: Bearer &lt;token&gt;</code>. Treat it
+          like a password: anyone with it can generate on your account.
         </p>
 
         {fresh && (
           <div className="rounded-lg border border-primary/50 bg-primary/5 p-3" role="status">
-            <p className="text-sm font-medium">Copy your token now — it won&apos;t be shown again.</p>
+            <p className="text-sm font-medium">
+              Copy your token now — it won&apos;t be shown again.
+            </p>
             <div className="mt-2 flex gap-2">
-              <Input readOnly value={fresh} aria-label="New API token" className="font-mono text-xs" onFocus={(e) => e.target.select()} />
+              <Input
+                readOnly
+                value={fresh}
+                aria-label="New API token"
+                className="font-mono text-xs"
+                onFocus={(e) => e.target.select()}
+              />
               <Button
                 size="sm"
                 onClick={() => {
@@ -112,9 +126,16 @@ export function ApiTokens({ baseUrl }: { baseUrl: string }) {
                 <span className="font-medium">{t.name}</span>
                 <span className="font-mono text-xs text-muted-foreground">…{t.last4}</span>
                 <span className="ml-auto text-xs text-muted-foreground">
-                  {t.lastUsedAt ? `last used ${new Date(t.lastUsedAt).toLocaleString()}` : "never used"}
+                  {t.lastUsedAt
+                    ? `last used ${new Date(t.lastUsedAt).toLocaleString()}`
+                    : "never used"}
                 </span>
-                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => void revoke(t)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => void revoke(t)}
+                >
                   Revoke
                 </Button>
               </li>
@@ -153,7 +174,7 @@ GET  /api/omni/generations/<id>
       server, cost_usd, seconds, video_url, project_id, prompt }
   Download video_url with the same Authorization header.
 
-Limit: 50 submissions per minute per account (same as the app).`}</pre>
+Limit: 50 generations in flight per account (queued + running), shared by every model.`}</pre>
         </details>
       </CardContent>
     </Card>
