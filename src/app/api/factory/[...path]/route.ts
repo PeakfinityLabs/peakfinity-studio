@@ -33,6 +33,8 @@ const ALLOWED = new Set([
   "complete",
   "hooks",
   "download",
+  "cancel",
+  "hook_link",
 ]);
 
 /** Factory action \u2192 Creative tracker status. */
@@ -85,7 +87,7 @@ async function proxy(req: Request, path: string[]) {
     req.method === "POST" ? (isUpload ? await req.arrayBuffer() : await req.text()) : undefined;
 
   // Editors can only act on their own ads: ask the VPS who owns the ad first.
-  if (!seesAll(me) && ["revisions", "frame", "complete", "hooks", "download", "run"].includes(p)) {
+  if (!seesAll(me) && ["revisions", "frame", "complete", "hooks", "download", "run", "cancel"].includes(p)) {
     const ref =
       p === "download"
         ? Object.fromEntries(url.searchParams)

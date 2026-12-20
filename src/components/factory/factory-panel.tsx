@@ -173,7 +173,6 @@ function AdCard({
   const [notesBusy, setNotesBusy] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [revising, setRevising] = useState(false);
-  const [openHook, setOpenHook] = useState<string | null>(null);
   const last = ad.links[ad.links.length - 1];
   const status = ad.status ?? (last ? "in_review" : "editing");
 
@@ -293,58 +292,61 @@ function AdCard({
               {r}…
             </Pill>
           ))}
-          {hooks.map((h) => (
-            <Pill key={h.label} tone={h.done ? "live" : "warn"}>
-              Hook {h.label} {h.done ? "✓ done" : "… making"}
-            </Pill>
-          ))}
         </div>
-        {openHook && hooks.find((h) => h.label === openHook)?.video && (
-          <video
-            key={openHook}
-            src={`${factoryUrl}/media/${encodeURI(
-              hooks.find((h) => h.label === openHook)!.video!
-            )}`}
-            controls
-            autoPlay
-            playsInline
-            className="aspect-[9/16] max-h-[420px] w-full rounded-md bg-black object-contain"
-          />
-        )}
         {hooks.length > 0 && (
-          <div className="space-y-1.5">
+          <div className={cn("grid gap-3", hooks.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
             {hooks.map((h) => (
-              <div key={h.label} className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-medium">Hook {h.label}</span>
+              <div key={h.label} className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Pill tone={h.done ? "live" : "warn"}>
+                    Hook {h.label} {h.done ? "✓ done" : "… making"}
+                  </Pill>
+                  {!h.done && (h.status === "queued" || h.status === "working") && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-xs"
+                      disabled={!!busy}
+                      onClick={() =>
+                        void lifecycle("cancel", () => `Cancelled hook ${h.label}`, {
+                          label: h.label,
+                        })
+                      }
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                  {h.link?.url && (
+                    <a
+                      href={h.link.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                    >
+                      Review {h.link.v ?? ""}
+                    </a>
+                  )}
+                </div>
                 {h.video ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-6 px-2 text-xs"
-                    onClick={() => setOpenHook(openHook === h.label ? null : h.label)}
-                  >
-                    {openHook === h.label ? "Hide" : "Watch"}
-                  </Button>
+                  <video
+                    key={h.video}
+                    src={`${factoryUrl}/media/${encodeURI(h.video)}`}
+                    poster={`${factoryUrl}/api/poster?v=${encodeURIComponent(h.video)}`}
+                    controls
+                    preload="metadata"
+                    playsInline
+                    className="aspect-[9/16] w-full rounded-md bg-black object-contain"
+                  />
                 ) : (
-                  <span className="text-muted-foreground">no file yet</span>
-                )}
-                {h.link?.url ? (
-                  <a
-                    href={h.link.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                  >
-                    Review {h.link.v ?? ""}
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground">review link pending</span>
+                  <div className="grid aspect-[9/16] place-items-center rounded-md bg-muted/40 text-xs text-muted-foreground">
+                    No file yet
+                  </div>
                 )}
                 <Button
                   size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-xs"
-                  disabled={!!busy}
+                  variant="outline"
+                  className="h-7 w-full text-xs"
+                  disabled={!!busy || hooksRunning}
                   onClick={() =>
                     void lifecycle(
                       "hooks",
