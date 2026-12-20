@@ -300,7 +300,7 @@ function AdCard({
               Completed
             </Button>
           )}
-          {status === "ready" && (ad.pendingHooks?.length ?? 0) > 0 && (
+          {(ad.pendingHooks?.length ?? 0) > 0 && (
             <Button
               size="sm"
               variant="outline"
