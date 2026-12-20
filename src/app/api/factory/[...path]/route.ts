@@ -161,13 +161,13 @@ async function proxy(req: Request, path: string[]) {
     // Keep the Creative tracker in step: submitted \u2192 Editing, Frame upload \u2192 Needs Review
     // (project link + editor), Completed \u2192 Ready, revisions pushed \u2192 Needs Revision.
     if (r.ok && p in TRACKER_STATUS && data && typeof data === "object") {
-      const d = data as { name?: string; editor?: string; url?: string; files?: string[] };
+      const d = data as { name?: string; editor?: string; url?: string; files?: string[]; to?: string };
       const title = d.name ?? d.files?.[0]?.replace(/_\d+[A-Z]_\d+x\d+_.*$/, "");
       if (title) {
         const tracker = await syncCreative({
           title,
           editor: d.editor,
-          status: TRACKER_STATUS[p],
+          status: p === "frame" && d.to === "ready" ? "READY" : TRACKER_STATUS[p],
           videoLink: p === "frame" ? d.url : undefined,
           by: me,
         }).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
