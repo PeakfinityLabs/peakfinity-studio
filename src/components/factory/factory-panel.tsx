@@ -66,7 +66,13 @@ type AdRow = {
   status?: string;
   frameUrl?: string | null;
   pendingHooks?: string[];
-  hooks?: { label: string; done: boolean; video?: string | null; status?: string }[];
+  hooks?: {
+    label: string;
+    done: boolean;
+    video?: string | null;
+    status?: string;
+    link?: { url: string; v?: string } | null;
+  }[];
 };
 
 type TrackerHit = { row?: string; created?: boolean; title?: string; error?: string };
@@ -171,7 +177,11 @@ function AdCard({
   const status = ad.status ?? (last ? "in_review" : "editing");
 
   /** POST a lifecycle action (revisions/frame/complete/hooks) and report what happened. */
-  const lifecycle = async (action: string, done: (r: Record<string, unknown>) => string) => {
+  const lifecycle = async (
+    action: string,
+    done: (r: Record<string, unknown>) => string,
+    extra?: Record<string, unknown>
+  ) => {
     setBusy(action);
     try {
       // Completed must name the exact reviewed cut (the VPS checks it against Frame.io).
@@ -179,6 +189,7 @@ function AdCard({
         batch,
         ad: ad.id,
         ...(action === "complete" ? { version: last?.v } : {}),
+        ...extra,
       });
       const t = r.tracker as TrackerHit | undefined;
       toast.success(
@@ -275,10 +286,59 @@ function AdCard({
           ))}
           {hooks.map((h) => (
             <Pill key={h.label} tone={h.done ? "live" : "warn"}>
-              Hook {h.label} {h.done ? "✓ done" : hooksRunning ? "… making" : "…"}
+              Hook {h.label} {h.done ? "✓ done" : "… making"}
             </Pill>
           ))}
         </div>
+        {hooks.length > 0 && (
+          <div className="space-y-1.5">
+            {hooks.map((h) => (
+              <div key={h.label} className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-medium">Hook {h.label}</span>
+                {h.video ? (
+                  <a
+                    href={`${factoryUrl}/media/${encodeURI(h.video)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                  >
+                    Watch
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">no file yet</span>
+                )}
+                {h.link?.url ? (
+                  <a
+                    href={h.link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                  >
+                    Review {h.link.v ?? ""}
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">review link pending</span>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs"
+                  disabled={!!busy}
+                  onClick={() =>
+                    void lifecycle(
+                      "hooks",
+                      (r) =>
+                        `Revising hook ${h.label} (${String((r.files as string[]).length)} file)`,
+                      { labels: [h.label] }
+                    )
+                  }
+                >
+                  Revise hook {h.label}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
         {hooks.length > 0 && (
           <p
             className={cn("text-xs font-medium", hooksDone ? "text-emerald-300" : "text-amber-300")}
@@ -286,7 +346,9 @@ function AdCard({
             {hooksDone
               ? `All hooks done — ${1 + hooks.length} files ready (1A + ${hooks
                   .map((h) => h.label)
-                  .join(" + ")}). Final Download uploads them together.`
+                  .join(
+                    " + "
+                  )}). Review each hook above, then Final Download uploads them together.`
               : `Hooks in progress (${hooks
                   .map((h) => `${h.label} ${h.done ? "✓" : "…"}`)
                   .join(", ")}) — Final Download waits for all of them.`}
