@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiGuard, type SessionUser } from "@/lib/authz";
 import { factoryKey, factoryUrl } from "@/lib/factory-endpoint";
 import { syncCreative } from "@/lib/factory-tracker";
+import { syncSheet } from "@/lib/sheet-tracker";
 
 export const runtime = "nodejs";
 
@@ -175,6 +176,21 @@ async function proxy(req: Request, path: string[]) {
         }).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
         (data as Record<string, unknown>).tracker = tracker;
       }
+      // the team's Google tracking sheet too: Video Link (G) + Status (I) on the Title row
+      const sheetStatus =
+        p === "frame"
+          ? d.to === "ready"
+            ? "Ready "
+            : "Needs Review"
+          : p === "complete"
+            ? "Ready "
+            : "Needs Revision";
+      const sheet = await syncSheet({
+        name: d.name ?? d.files?.[0],
+        link: p === "frame" ? d.url : undefined,
+        status: sheetStatus,
+      }).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+      (data as Record<string, unknown>).sheet = sheet;
     }
 
     return new NextResponse(typeof data === "string" ? data : JSON.stringify(data), {
