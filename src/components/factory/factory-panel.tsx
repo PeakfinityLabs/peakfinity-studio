@@ -173,6 +173,7 @@ function AdCard({
   const [notesBusy, setNotesBusy] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [revising, setRevising] = useState(false);
+  const [openHook, setOpenHook] = useState<string | null>(null);
   const last = ad.links[ad.links.length - 1];
   const status = ad.status ?? (last ? "in_review" : "editing");
 
@@ -203,9 +204,17 @@ function AdCard({
     }
   };
 
-  const finalDownload = async () => {
-    // 1) upload to Frame.io → Needs Review → <editor> → <ad folder>; 2) download the files.
-    await lifecycle("frame", (r) => `Uploaded to Frame.io (${String(r.files ?? 0)} file(s))`);
+  const uploadToFrame = async () => {
+    // Frame.io: Needs Review → <editor> → <ad folder>; Jonah's own AI ads (JonahAI) go
+    // straight to Ready To Launch in their own folder (1A + all hooks).
+    await lifecycle("frame", (r) =>
+      r.to === "ready"
+        ? `Uploaded to Frame.io → Ready To Launch (${String(r.files ?? 0)} file(s))`
+        : `Uploaded to Frame.io → Needs Review (${String(r.files ?? 0)} file(s))`
+    );
+  };
+
+  const finalDownload = () => {
     window.location.href = `${API}/download?batch=${encodeURIComponent(batch)}&ad=${encodeURIComponent(ad.id)}`;
   };
 
@@ -290,20 +299,32 @@ function AdCard({
             </Pill>
           ))}
         </div>
+        {openHook && hooks.find((h) => h.label === openHook)?.video && (
+          <video
+            key={openHook}
+            src={`${factoryUrl}/media/${encodeURI(
+              hooks.find((h) => h.label === openHook)!.video!
+            )}`}
+            controls
+            autoPlay
+            playsInline
+            className="aspect-[9/16] max-h-[420px] w-full rounded-md bg-black object-contain"
+          />
+        )}
         {hooks.length > 0 && (
           <div className="space-y-1.5">
             {hooks.map((h) => (
               <div key={h.label} className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-medium">Hook {h.label}</span>
                 {h.video ? (
-                  <a
-                    href={`${factoryUrl}/media/${encodeURI(h.video)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 px-2 text-xs"
+                    onClick={() => setOpenHook(openHook === h.label ? null : h.label)}
                   >
-                    Watch
-                  </a>
+                    {openHook === h.label ? "Hide" : "Watch"}
+                  </Button>
                 ) : (
                   <span className="text-muted-foreground">no file yet</span>
                 )}
@@ -365,10 +386,19 @@ function AdCard({
               size="sm"
               variant="outline"
               disabled={!!busy || hooksRunning}
-              title={hooksRunning ? "Waiting for the hook variations to finish" : undefined}
-              onClick={() => void finalDownload()}
+              title={
+                hooksRunning
+                  ? "Waiting for the hook variations to finish"
+                  : "Upload 1A + all hooks to Frame.io"
+              }
+              onClick={() => void uploadToFrame()}
             >
               {busy === "frame" && <Loader2Icon className="animate-spin" />}
+              Upload to Frame
+            </Button>
+          )}
+          {last && (
+            <Button size="sm" variant="outline" disabled={!!busy} onClick={() => finalDownload()}>
               Final Download
             </Button>
           )}
@@ -377,7 +407,7 @@ function AdCard({
               size="sm"
               variant="outline"
               disabled={!!busy || !ad.frameUrl}
-              title={ad.frameUrl ? undefined : "Final Download uploads it to Frame.io first"}
+              title={ad.frameUrl ? undefined : "Upload to Frame first"}
               onClick={() =>
                 void lifecycle("complete", () => `Completed ${last.v} — moved to Ready To Launch`)
               }
