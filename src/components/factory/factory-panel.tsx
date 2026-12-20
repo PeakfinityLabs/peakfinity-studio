@@ -66,6 +66,7 @@ type AdRow = {
   status?: string;
   frameUrl?: string | null;
   pendingHooks?: string[];
+  hooks?: { label: string; done: boolean; video?: string | null; status?: string }[];
 };
 
 type TrackerHit = { row?: string; created?: boolean; title?: string; error?: string };
@@ -228,6 +229,10 @@ function AdCard({
     }
   };
 
+  const hooks = ad.hooks ?? [];
+  const hooksDone = hooks.length > 0 && hooks.every((h) => h.done);
+  const hooksRunning = hooks.some((h) => !h.done);
+
   const seek = (t: number) => {
     const v = videoRef.current;
     if (!v) return;
@@ -268,7 +273,25 @@ function AdCard({
               {r}…
             </Pill>
           ))}
+          {hooks.map((h) => (
+            <Pill key={h.label} tone={h.done ? "live" : "warn"}>
+              Hook {h.label} {h.done ? "✓ done" : hooksRunning ? "… making" : "…"}
+            </Pill>
+          ))}
         </div>
+        {hooks.length > 0 && (
+          <p
+            className={cn("text-xs font-medium", hooksDone ? "text-emerald-300" : "text-amber-300")}
+          >
+            {hooksDone
+              ? `All hooks done — ${1 + hooks.length} files ready (1A + ${hooks
+                  .map((h) => h.label)
+                  .join(" + ")}). Final Download uploads them together.`
+              : `Hooks in progress (${hooks
+                  .map((h) => `${h.label} ${h.done ? "✓" : "…"}`)
+                  .join(", ")}) — Final Download waits for all of them.`}
+          </p>
+        )}
         <div className="flex flex-wrap gap-1.5">
           {last && status !== "ready" && (
             <Button size="sm" disabled={!!busy} onClick={() => void openRevise()}>
@@ -279,7 +302,8 @@ function AdCard({
             <Button
               size="sm"
               variant="outline"
-              disabled={!!busy}
+              disabled={!!busy || hooksRunning}
+              title={hooksRunning ? "Waiting for the hook variations to finish" : undefined}
               onClick={() => void finalDownload()}
             >
               {busy === "frame" && <Loader2Icon className="animate-spin" />}
