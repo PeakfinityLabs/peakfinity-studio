@@ -373,8 +373,9 @@ async function runTechnical(file: string, probe: Probe): Promise<LayerResult> {
 
 // ─── L3: Gemini watch + listen (pack: gemini.ts + layer3-semantic.ts) ────────
 
-const GEMINI = "https://generativelanguage.googleapis.com";
-export const GEMINI_QA_MODEL = "gemini-flash-latest";
+// Gemini via omnirouter (OpenAI-compatible): the video goes inline as a base64 file part.
+const QA_API = "https://omnirouter.li/v1/chat/completions";
+export const GEMINI_QA_MODEL = "gemini-4-neon";
 
 const RESPONSE_SCHEMA = {
   type: "object",
@@ -444,51 +445,6 @@ export function buildPrompt(duration: number, brief?: string | null): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function geminiUpload(key: string, file: string): Promise<{ name: string; uri: string }> {
-  const size = (await stat(file)).size;
-  const start = await fetch(`${GEMINI}/upload/v1beta/files`, {
-    method: "POST",
-    headers: {
-      "X-goog-api-key": key,
-      "X-Goog-Upload-Protocol": "resumable",
-      "X-Goog-Upload-Command": "start",
-      "X-Goog-Upload-Header-Content-Length": String(size),
-      "X-Goog-Upload-Header-Content-Type": "video/mp4",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ file: { display_name: "qa-proxy.mp4" } }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  if (!start.ok)
-    throw new Error(
-      `Gemini upload start failed: ${start.status} ${(await start.text()).slice(0, 200)}`
-    );
-  const uploadUrl = start.headers.get("x-goog-upload-url");
-  if (!uploadUrl) throw new Error("Gemini upload start returned no upload URL");
-  const up = await fetch(uploadUrl, {
-    method: "POST",
-    headers: { "X-Goog-Upload-Command": "upload, finalize", "X-Goog-Upload-Offset": "0" },
-    body: new Uint8Array(await readFile(file)),
-    signal: AbortSignal.timeout(300_000),
-  });
-  if (!up.ok)
-    throw new Error(`Gemini upload failed: ${up.status} ${(await up.text()).slice(0, 200)}`);
-  let f = ((await up.json()) as { file: { name: string; uri: string; state: string } }).file;
-  // Videos need server-side processing before they can be used.
-  const deadline = Date.now() + 5 * 60_000;
-  while (f.state === "PROCESSING" && Date.now() < deadline) {
-    await sleep(4000);
-    const poll = await fetch(`${GEMINI}/v1beta/${f.name}`, {
-      headers: { "X-goog-api-key": key },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!poll.ok) throw new Error(`Gemini file poll failed: ${poll.status}`);
-    f = (await poll.json()) as typeof f;
-  }
-  if (f.state !== "ACTIVE") throw new Error(`Gemini file never became ready (state ${f.state})`);
-  return f;
-}
-
 type GeminiIssue = {
   startSec: number;
   endSec: number;
@@ -535,7 +491,7 @@ async function runSemantic(
 ): Promise<LayerResult> {
   const key = await getSecret("GEMINI_API_KEY");
   if (!key)
-    return { status: "skipped", reason: "No Gemini key set (Admin → API keys)", issues: [] };
+    return { status: "skipped", reason: "No Gemini (omnirouter) key set (Admin → API keys)", issues: [] };
   try {
     // 480p proxy with the audio intact at 128k: half of real mistakes are audible.
     await run(
@@ -563,43 +519,39 @@ async function runSemantic(
       ],
       { maxBuffer: 16 * 1024 * 1024 }
     );
-    const uploaded = await geminiUpload(key, proxy);
     const fps = duration < 180 ? 5 : 1;
+    const video = (await readFile(proxy)).toString("base64");
     const body = JSON.stringify({
-      contents: [
+      model: GEMINI_QA_MODEL,
+      temperature: 0.2,
+      messages: [
         {
-          parts: [
+          role: "user",
+          content: [
             {
-              file_data: { file_uri: uploaded.uri, mime_type: "video/mp4" },
-              video_metadata: { fps },
+              type: "file",
+              file: { filename: "qa-proxy.mp4", file_data: `data:video/mp4;base64,${video}` },
             },
-            { text: buildPrompt(duration, brief) },
+            {
+              type: "text",
+              text: `${buildPrompt(duration, brief)}\nJSON schema (no code fence): ${JSON.stringify(RESPONSE_SCHEMA)}`,
+            },
           ],
         },
       ],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
-        responseSchema: RESPONSE_SCHEMA,
-      },
     });
     let res: Response | null = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-      res = await fetch(`${GEMINI}/v1beta/models/${GEMINI_QA_MODEL}:generateContent`, {
+      res = await fetch(QA_API, {
         method: "POST",
-        headers: { "X-goog-api-key": key, "Content-Type": "application/json" },
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
         body,
-        signal: AbortSignal.timeout(300_000),
+        signal: AbortSignal.timeout(600_000),
       });
       // 503 = transient overload, 429 = rate limited: back off and retry before giving up.
       if (res.status !== 503 && res.status !== 429) break;
       await sleep(15_000 * (attempt + 1));
     }
-    // The upload is only needed for this one call; don't leave it on the key's storage.
-    void fetch(`${GEMINI}/v1beta/${uploaded.name}`, {
-      method: "DELETE",
-      headers: { "X-goog-api-key": key },
-    }).catch(() => {});
     if (!res || !res.ok) {
       return {
         status: "skipped",
@@ -607,10 +559,11 @@ async function runSemantic(
         issues: [],
       };
     }
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    const text = (data.choices?.[0]?.message?.content ?? "")
+      .trim()
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "");
     if (!text)
       return { status: "skipped", reason: "Gemini returned an empty response", issues: [] };
     const result = semanticFromReview(JSON.parse(text), duration);

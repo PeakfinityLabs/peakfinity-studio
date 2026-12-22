@@ -31,7 +31,7 @@ export const SECRET_CATALOG: { name: SecretName; label: string; help: string }[]
   { name: "OMNI_FLASH_1_2_API_KEY", label: "Omni Flash 1.2 + 1.2 VP (omnirouter)", help: "Omni Zone models 1.2 and 1.2 VP — one key covers both" },
   { name: "REVANA_API_KEY", label: "Revana (Server 3)", help: "Server 3 — Nano Banana 3, Omni 1.1 / 1.2 and Veo 3.1 Lite via api.revana.si" },
   { name: "MWAPI_API_KEY", label: "MWAPI (Claude)", help: "Overlay Studio planner — Claude Sonnet via api.mwapi.dev" },
-  { name: "GEMINI_API_KEY", label: "Gemini (Video QA)", help: "Video QA watch + listen pass — Google AI Studio key" },
+  { name: "GEMINI_API_KEY", label: "Gemini (Video QA)", help: "Video QA watch + listen pass — Gemini 4 Neon via omnirouter.li" },
 ];
 
 const CATALOG_NAMES = new Set(SECRET_CATALOG.map((s) => s.name));
