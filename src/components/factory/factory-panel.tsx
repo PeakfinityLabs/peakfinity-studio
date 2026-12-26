@@ -268,10 +268,10 @@ function AdCard({
           poster={`${factoryUrl}/api/poster?v=${encodeURIComponent(ad.video)}`}
           controls
           preload="metadata"
-          className="aspect-[9/16] max-h-[420px] w-full bg-black object-contain"
+          className="aspect-[9/16] max-h-[60vh] sm:max-h-[420px] w-full bg-black object-contain"
         />
       ) : (
-        <div className="grid aspect-[9/16] max-h-[420px] place-items-center bg-muted/40 text-xs text-muted-foreground">
+        <div className="grid aspect-[9/16] max-h-[60vh] sm:max-h-[420px] place-items-center bg-muted/40 text-xs text-muted-foreground">
           No render yet
         </div>
       )}
@@ -377,9 +377,9 @@ function AdCard({
                   .join(", ")}) — Final Download waits for all of them.`}
           </p>
         )}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
           {last && status !== "ready" && (
-            <Button size="sm" disabled={!!busy} onClick={() => void openRevise()}>
+            <Button size="sm" className="w-full sm:w-auto" disabled={!!busy} onClick={() => void openRevise()}>
               Revise
             </Button>
           )}
@@ -387,11 +387,12 @@ function AdCard({
             <Button
               size="sm"
               variant="outline"
+              className="w-full sm:w-auto"
               disabled={!!busy || hooksRunning}
               title={
                 hooksRunning
                   ? "Waiting for the hook variations to finish"
-                  : "Upload 1A + all hooks to Frame.io"
+                  : "Upload the current 1A + hooks to Frame.io"
               }
               onClick={() => void uploadToFrame()}
             >
@@ -400,7 +401,7 @@ function AdCard({
             </Button>
           )}
           {last && (
-            <Button size="sm" variant="outline" disabled={!!busy} onClick={() => finalDownload()}>
+            <Button size="sm" variant="outline" className="w-full sm:w-auto" disabled={!!busy} onClick={() => finalDownload()}>
               Final Download
             </Button>
           )}
@@ -408,6 +409,7 @@ function AdCard({
             <Button
               size="sm"
               variant="outline"
+              className="w-full sm:w-auto"
               disabled={!!busy || !ad.frameUrl}
               title={ad.frameUrl ? undefined : "Upload to Frame first"}
               onClick={() =>
@@ -422,6 +424,7 @@ function AdCard({
             <Button
               size="sm"
               variant="outline"
+              className="w-full sm:w-auto"
               disabled={!!busy}
               onClick={() =>
                 void lifecycle(
@@ -438,6 +441,7 @@ function AdCard({
             <Button
               size="sm"
               variant="outline"
+              className="w-full sm:w-auto"
               disabled={!!busy}
               onClick={() => void act("publish")}
             >
@@ -1200,6 +1204,8 @@ export function FactoryPanel({
   const [styles, setStyles] = useState<StyleRow[]>([]);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [jobsOpen, setJobsOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<"open" | "done" | "all">("open");
 
   const reload = useCallback(async () => {
     try {
@@ -1244,6 +1250,36 @@ export function FactoryPanel({
   // Submitted jobs that don't have a board card yet: shown on the Board as "In production".
   const activeQueue = queue.filter((q) => q.status !== "done");
 
+  // Completed ads live in their own section; Open = everything still to review.
+  const allAds = useMemo(() => Object.values(board).flat(), [board]);
+  const openCount = allAds.filter((a) => a.status !== "ready").length;
+  const doneCount = allAds.filter((a) => a.status === "ready").length;
+  const shownBatches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return Object.entries(board)
+      .map(([batch, ads]) => {
+        const keep = ads.filter(
+          (a) =>
+            !needle ||
+            a.title.toLowerCase().includes(needle) ||
+            batch.toLowerCase().includes(needle) ||
+            a.id.toLowerCase().includes(needle)
+        );
+        return {
+          batch,
+          open: keep.filter((a) => a.status !== "ready"),
+          done: keep.filter((a) => a.status === "ready"),
+        };
+      })
+      .filter((b) =>
+        view === "open"
+          ? b.open.length > 0
+          : view === "done"
+            ? b.done.length > 0
+            : b.open.length + b.done.length > 0
+      );
+  }, [board, query, view]);
+
   const run = async (batch: string, ad: string, action: string) => {
     try {
       await api.post("run", { batch, ad, action });
@@ -1257,12 +1293,12 @@ export function FactoryPanel({
   const docs = apiDocs(baseUrl);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center gap-2 bg-background/95 px-1 py-2 backdrop-blur sm:static sm:gap-3 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
         <div
           role="tablist"
           aria-label="Ad Factory view"
-          className="inline-grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+          className="grid w-full grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:inline-grid sm:w-auto"
         >
           {TABS.map((t) => (
             <button
@@ -1272,7 +1308,7 @@ export function FactoryPanel({
               aria-selected={tab === t.id}
               onClick={() => setTab(t.id)}
               className={cn(
-                "rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors",
+                "rounded-md px-3.5 py-2 text-sm font-medium transition-colors sm:py-1.5",
                 tab === t.id
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
@@ -1325,7 +1361,7 @@ export function FactoryPanel({
                         : "First video (1A)";
                   return (
                     <Card key={q.id} className="gap-0 overflow-hidden py-0">
-                      <div className="grid aspect-[9/16] max-h-[420px] place-items-center bg-muted/40 p-4 text-center">
+                      <div className="grid aspect-[9/16] max-h-[60vh] sm:max-h-[420px] place-items-center bg-muted/40 p-4 text-center">
                         {running ? (
                           <div className="space-y-2">
                             <Loader2Icon className="mx-auto size-6 animate-spin text-muted-foreground" />
@@ -1384,6 +1420,45 @@ export function FactoryPanel({
               </div>
             </section>
           )}
+          {allAds.length > 0 && (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div
+                role="tablist"
+                aria-label="Filter ads"
+                className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 text-sm"
+              >
+                {(
+                  [
+                    ["open", `Open (${openCount})`],
+                    ["done", `Completed (${doneCount})`],
+                    ["all", "All"],
+                  ] as [typeof view, string][]
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === id}
+                    onClick={() => setView(id)}
+                    className={cn(
+                      "rounded-md px-3 py-2 font-medium whitespace-nowrap transition-colors sm:py-1.5",
+                      view === id
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search ads…"
+                className="h-10 sm:ml-auto sm:h-9 sm:w-64"
+              />
+            </div>
+          )}
           {Object.entries(board).length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
@@ -1401,13 +1476,23 @@ export function FactoryPanel({
                 )}
               </CardContent>
             </Card>
+          ) : shownBatches.length === 0 ? (
+            <Card>
+              <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                {view === "open"
+                  ? "Nothing waiting for review."
+                  : view === "done"
+                    ? "No completed ads yet."
+                    : "Nothing matches that search."}
+              </CardContent>
+            </Card>
           ) : (
-            Object.entries(board).map(([batch, ads]) => (
-              <section key={batch} className="space-y-3">
-                <div className="flex flex-wrap items-center gap-3">
+            shownBatches.map(({ batch, open, done }) => (
+              <section key={batch} id={`batch-${batch}`} className="scroll-mt-24 space-y-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <h2 className="text-display text-lg">{batch}</h2>
                   <span className="text-xs text-muted-foreground">
-                    {ads.length} {ads.length === 1 ? "ad" : "ads"}
+                    {open.length} open · {done.length} completed
                   </span>
                   <Button
                     size="sm"
@@ -1418,26 +1503,48 @@ export function FactoryPanel({
                     Generate missing
                   </Button>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {ads.map((ad) => (
-                    <AdCard
-                      key={ad.id}
-                      ad={ad}
-                      batch={batch}
-                      factoryUrl={factoryUrl}
-                      canApprove={canApprove}
-                      onRun={run}
-                      onChanged={reload}
-                    />
-                  ))}
-                </div>
+                {open.length > 0 && view !== "done" && (
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {open.map((ad) => (
+                      <AdCard
+                        key={ad.id}
+                        ad={ad}
+                        batch={batch}
+                        factoryUrl={factoryUrl}
+                        canApprove={canApprove}
+                        onRun={run}
+                        onChanged={reload}
+                      />
+                    ))}
+                  </div>
+                )}
+                {done.length > 0 && view !== "open" && (
+                  <div className="rounded-xl border border-dashed bg-muted/20 p-2 sm:p-3">
+                    <p className="mb-2 px-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                      Completed — ready to launch
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                      {done.map((ad) => (
+                        <AdCard
+                          key={ad.id}
+                          ad={ad}
+                          batch={batch}
+                          factoryUrl={factoryUrl}
+                          canApprove={canApprove}
+                          onRun={run}
+                          onChanged={reload}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
             ))
           )}
         </div>
       )}
 
-      {online !== false && tab === "new" && (
+{online !== false && tab === "new" && (
         <NewAdTab factoryUrl={factoryUrl} api={api} queue={queue} styles={styles} reload={reload} />
       )}
 

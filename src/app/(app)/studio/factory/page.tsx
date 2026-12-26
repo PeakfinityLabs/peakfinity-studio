@@ -11,16 +11,16 @@ export default async function FactoryPage() {
   const baseUrl = process.env.APP_BASE_URL ?? "https://peakfinity-studio.onrender.com";
   const strategist = (me?.jobTitle ?? "").toLowerCase() === "strategist";
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-8">
       <div
-        className="studio-hero flex items-start gap-4"
+        className="studio-hero flex flex-wrap items-start gap-3 sm:gap-4"
         style={{ "--tint": MODEL_ACCENT.WORKSPACE } as React.CSSProperties}
       >
-        <ModelGlyph slug="factory" className="glass-glyph studio-hero-glyph h-12 w-12 shrink-0" />
+        <ModelGlyph slug="factory" className="glass-glyph studio-hero-glyph h-10 w-10 shrink-0 sm:h-12 sm:w-12" />
         <div className="min-w-0">
           <p className="label-mono mb-1.5">Workspace</p>
-          <h1 className="text-display text-2xl">Ad Factory</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <h1 className="text-display text-xl sm:text-2xl">Ad Factory</h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             Submit new ads, review cuts, push revisions and send finished videos to Frame.io.
             Renders run on the Ad Factory VPS.
           </p>
