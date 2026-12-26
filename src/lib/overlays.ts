@@ -7,6 +7,8 @@ export type OverlayType = "diagram" | "chart" | "card";
 
 /** One planned overlay. `prompt` is the image prompt before the style block. */
 export type Shot = {
+  /** Present on the /api/overlays/plan response: the full GPT Image 2 prompt (shot + style + rules). */
+  renderPrompt?: string;
   type: OverlayType;
   /** EVIDENCE key, or "" for an unsourced diagram. */
   source: string;

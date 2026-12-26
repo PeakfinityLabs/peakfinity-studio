@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { apiGuard } from "@/lib/authz";
-import { planPrompt, toShots, type Shot } from "@/lib/overlays";
+import { planPrompt, renderPrompt, toShots, type Shot } from "@/lib/overlays";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getSecret } from "@/lib/secrets";
 
@@ -70,5 +70,9 @@ export async function POST(req: Request) {
   if (!shots.length) {
     return NextResponse.json({ error: "Could not plan the overlays. Try again." }, { status: 502 });
   }
-  return NextResponse.json({ shots });
+  // renderPrompt = the exact GPT Image 2 prompt the Overlay Studio renders (shot + type style block +
+  // shared rules). Scripts / the Ad Factory AI post it straight to /api/generate/gpt-image-2.
+  return NextResponse.json({
+    shots: shots.map((s) => ({ ...s, renderPrompt: renderPrompt(s.prompt, s.type) })),
+  });
 }
