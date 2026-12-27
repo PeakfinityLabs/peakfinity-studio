@@ -413,10 +413,10 @@ function AdCard({
               size="sm"
               variant="outline"
               className="w-full sm:w-auto"
-              disabled={!!busy || hooksRunning}
+              disabled={!!busy}
               title={
                 hooksRunning
-                  ? "Waiting for the hook variations to finish"
+                  ? "Uploads 1A + the hooks that exist now — click again when the hooks finish to add them"
                   : "Upload the current 1A + hooks to Frame.io"
               }
               onClick={() => void uploadToFrame()}
