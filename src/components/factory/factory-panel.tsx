@@ -71,6 +71,7 @@ type AdRow = {
     done: boolean;
     video?: string | null;
     status?: string;
+    note?: string | null;
     link?: { url: string; v?: string } | null;
   }[];
 };
@@ -250,7 +251,9 @@ function AdCard({
 
   const hooks = ad.hooks ?? [];
   const hooksDone = hooks.length > 0 && hooks.every((h) => h.done);
-  const hooksRunning = hooks.some((h) => !h.done);
+  const hooksBlocked = hooks.filter((h) => !h.done && h.status === "blocked");
+  // blocked hooks aren't running — don't freeze Final Download / Upload on them.
+  const hooksRunning = hooks.some((h) => !h.done && h.status !== "blocked");
 
   const seek = (t: number) => {
     const v = videoRef.current;
@@ -298,8 +301,8 @@ function AdCard({
             {hooks.map((h) => (
               <div key={h.label} className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Pill tone={h.done ? "live" : "warn"}>
-                    Hook {h.label} {h.done ? "✓ done" : "… making"}
+                  <Pill tone={h.done ? "live" : h.status === "blocked" ? "bad" : "warn"}>
+                    Hook {h.label} {h.done ? "✓ done" : h.status === "blocked" ? "blocked" : "… making"}
                   </Pill>
                   {!h.done && (h.status === "queued" || h.status === "working") && (
                     <Button
@@ -372,10 +375,32 @@ function AdCard({
                   .join(
                     " + "
                   )}). Review each hook above, then Final Download uploads them together.`
-              : `Hooks in progress (${hooks
-                  .map((h) => `${h.label} ${h.done ? "✓" : "…"}`)
-                  .join(", ")}) — Final Download waits for all of them.`}
+              : hooksBlocked.length > 0
+                ? `Hooks blocked (${hooksBlocked.map((h) => h.label).join(", ")}) — nothing was generated${
+                    hooksBlocked[0].note ? `: ${hooksBlocked[0].note}` : ""
+                  }. Retry hooks, or upload/download 1A now.`
+                : `Hooks in progress (${hooks
+                    .map((h) => `${h.label} ${h.done ? "✓" : "…"}`)
+                    .join(", ")}) — Final Download waits for all of them.`}
           </p>
+        )}
+        {hooksBlocked.length > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-full sm:w-auto"
+            disabled={!!busy}
+            onClick={() =>
+              void lifecycle(
+                "hooks",
+                (r) => `Queued ${(r.files as string[]).length} hook variation(s)`,
+                { labels: hooksBlocked.map((h) => h.label) }
+              )
+            }
+          >
+            {busy === "hooks" && <Loader2Icon className="animate-spin" />}
+            Retry hooks ({hooksBlocked.map((h) => h.label).join(", ")})
+          </Button>
         )}
         <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
           {last && status !== "ready" && (
