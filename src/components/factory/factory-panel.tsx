@@ -310,7 +310,7 @@ function AdCard({
     <Card ref={cardRef} className="gap-0 overflow-hidden py-0">
       <div className="flex">
         {/* 9:16 preview in a fixed narrow column — never stretches the card tall. */}
-        <div className="w-24 shrink-0 bg-black sm:w-[176px] lg:w-[208px]">
+        <div className="w-24 shrink-0 bg-black sm:w-[132px] lg:w-[152px]">
           {ad.video ? (
             <video
               ref={videoRef}
