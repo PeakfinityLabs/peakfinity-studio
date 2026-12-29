@@ -67,7 +67,6 @@ const PRODUCTS = ["HealthyBlood — Enhanced Support (liver)", "HealthyBlood —
 /** Video generators an ad can be made with (sent as videoModel to the factory). */
 const VIDEO_MODELS = [
   { id: "omni-1.2", label: "Omni 1.2", sub: "Google · Server 1", note: "The default — talking heads, B-roll." },
-  { id: "seedance-2", label: "Seedance 2.0", sub: "ByteDance · fal", note: "Reference-to-video, 480p / 720p, up to 15s." },
   { id: "wan-4", label: "Wan 4.0", sub: "Alibaba · fal", note: "480p only, up to 45s, $0.05/s." },
 ] as const;
 type VideoModel = (typeof VIDEO_MODELS)[number]["id"];

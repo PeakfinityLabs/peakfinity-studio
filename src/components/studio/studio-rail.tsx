@@ -19,7 +19,9 @@ const GROUPS = [
   { type: "VIDEO", label: "Video" },
 ] as const;
 
-const byType = (type: string) => MODEL_SLUGS.filter((slug) => MODELS[slug].type === type);
+// Seedance 2.0 is retired from the generation options (last ad: J1233, Dec 2026).
+const RETIRED = new Set<string>(["seedance-2"]);
+const byType = (type: string) => MODEL_SLUGS.filter((slug) => MODELS[slug].type === type && !RETIRED.has(slug));
 
 /** Dots the row you clicked while its page is loading (Next's useLinkStatus). */
 function PendingDot() {
