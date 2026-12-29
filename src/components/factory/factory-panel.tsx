@@ -1,7 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2Icon, UploadIcon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  DownloadIcon,
+  Loader2Icon,
+  PencilIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  Trash2Icon,
+  UploadCloudIcon,
+  UploadIcon,
+  XIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,6 +64,19 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : "Something wen
 
 const PRODUCTS = ["HealthyBlood — Enhanced Support (liver)", "HealthyBlood — Cholesterol Support"];
 
+/** Video generators an ad can be made with (sent as videoModel to the factory). */
+const VIDEO_MODELS = [
+  { id: "omni-1.2", label: "Omni 1.2", sub: "Google · Server 1", note: "The default — talking heads, B-roll." },
+  { id: "seedance-2", label: "Seedance 2.0", sub: "ByteDance · fal", note: "Reference-to-video, 480p / 720p, up to 15s." },
+  { id: "wan-4", label: "Wan 4.0", sub: "Alibaba · fal", note: "480p only, up to 45s, $0.05/s." },
+] as const;
+type VideoModel = (typeof VIDEO_MODELS)[number]["id"];
+const MODEL_LABEL: Record<string, string> = {
+  "omni-1.2": "Omni 1.2",
+  "seedance-2": "Seedance 2.0",
+  "wan-4": "Wan 4.0",
+};
+
 type AdRow = {
   id: string;
   title: string;
@@ -65,6 +89,7 @@ type AdRow = {
   editor?: string;
   status?: string;
   frameUrl?: string | null;
+  videoModel?: string | null;
   pendingHooks?: string[];
   hooks?: {
     label: string;
@@ -224,6 +249,25 @@ function AdCard({
     cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
+  const deleteAd = async () => {
+    if (
+      !window.confirm(
+        `Delete “${ad.title}” from the Ad Factory?\n\nThis wipes its video, B-roll and every file in the ad's VPS folder. The Frame.io copy is NOT touched.`
+      )
+    )
+      return;
+    setBusy("delete");
+    try {
+      await api.post("delete", { batch, ad: ad.id });
+      toast.success("Deleted from the VPS — Frame.io left untouched");
+      await onChanged();
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const act = async (action: string) => {
     setBusy(action);
     try {
@@ -285,6 +329,7 @@ function AdCard({
             {STATUS_LABEL[status] ?? status}
           </Pill>
           {ad.editor && <Pill tone="ring">{ad.editor}</Pill>}
+          {ad.videoModel && <Pill tone="ring">{MODEL_LABEL[ad.videoModel] ?? ad.videoModel}</Pill>}
           <Pill tone="ring">{ad.kind}</Pill>
           <Pill tone="ring">
             {ad.segs} {ad.kind === "3d" ? "lines" : "TH lines"}
@@ -346,9 +391,8 @@ function AdCard({
                   </div>
                 )}
                 <Button
-                  size="sm"
                   variant="outline"
-                  className="h-7 w-full text-xs"
+                  className="h-9 w-full text-sm"
                   disabled={!!busy || hooksRunning}
                   onClick={() =>
                     void lifecycle(
@@ -384,35 +428,22 @@ function AdCard({
                     .join(", ")}) — Final Download waits for all of them.`}
           </p>
         )}
-        {hooksBlocked.length > 0 && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="w-full sm:w-auto"
-            disabled={!!busy}
-            onClick={() =>
-              void lifecycle(
-                "hooks",
-                (r) => `Queued ${(r.files as string[]).length} hook variation(s)`,
-                { labels: hooksBlocked.map((h) => h.label) }
-              )
-            }
-          >
-            {busy === "hooks" && <Loader2Icon className="animate-spin" />}
-            Retry hooks ({hooksBlocked.map((h) => h.label).join(", ")})
-          </Button>
-        )}
-        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
+        {/* Actions: big, full-width tap targets, grouped together. */}
+        <div className="grid gap-2 border-t pt-3 sm:grid-cols-2">
           {last && status !== "ready" && (
-            <Button size="sm" className="w-full sm:w-auto" disabled={!!busy} onClick={() => void openRevise()}>
+            <Button
+              className="h-11 w-full justify-start gap-2 text-sm"
+              disabled={!!busy}
+              onClick={() => void openRevise()}
+            >
+              <PencilIcon />
               Revise
             </Button>
           )}
           {last && (
             <Button
-              size="sm"
               variant="outline"
-              className="w-full sm:w-auto"
+              className="h-11 w-full justify-start gap-2 text-sm"
               disabled={!!busy}
               title={
                 hooksRunning
@@ -421,35 +452,39 @@ function AdCard({
               }
               onClick={() => void uploadToFrame()}
             >
-              {busy === "frame" && <Loader2Icon className="animate-spin" />}
+              {busy === "frame" ? <Loader2Icon className="animate-spin" /> : <UploadCloudIcon />}
               Upload to Frame
             </Button>
           )}
           {last && (
-            <Button size="sm" variant="outline" className="w-full sm:w-auto" disabled={!!busy} onClick={() => finalDownload()}>
+            <Button
+              variant="outline"
+              className="h-11 w-full justify-start gap-2 text-sm"
+              disabled={!!busy}
+              onClick={() => finalDownload()}
+            >
+              <DownloadIcon />
               Final Download
             </Button>
           )}
           {canApprove && last && status !== "ready" && (
             <Button
-              size="sm"
               variant="outline"
-              className="w-full sm:w-auto"
+              className="h-11 w-full justify-start gap-2 text-sm"
               disabled={!!busy || !ad.frameUrl}
               title={ad.frameUrl ? undefined : "Upload to Frame first"}
               onClick={() =>
                 void lifecycle("complete", () => `Completed ${last.v} — moved to Ready To Launch`)
               }
             >
-              {busy === "complete" && <Loader2Icon className="animate-spin" />}
+              {busy === "complete" ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
               Completed
             </Button>
           )}
           {(ad.pendingHooks?.length ?? 0) > 0 && (
             <Button
-              size="sm"
               variant="outline"
-              className="w-full sm:w-auto"
+              className="h-11 w-full justify-start gap-2 text-sm"
               disabled={!!busy}
               onClick={() =>
                 void lifecycle(
@@ -458,22 +493,47 @@ function AdCard({
                 )
               }
             >
-              Make {ad.pendingHooks!.length} hook variation
-              {ad.pendingHooks!.length === 1 ? "" : "s"}
+              <PlusIcon />
+              Make {ad.pendingHooks!.length} hook variation{ad.pendingHooks!.length === 1 ? "" : "s"}
+            </Button>
+          )}
+          {hooksBlocked.length > 0 && (
+            <Button
+              variant="outline"
+              className="h-11 w-full justify-start gap-2 text-sm"
+              disabled={!!busy}
+              onClick={() =>
+                void lifecycle(
+                  "hooks",
+                  (r) => `Queued ${(r.files as string[]).length} hook variation(s)`,
+                  { labels: hooksBlocked.map((h) => h.label) }
+                )
+              }
+            >
+              {busy === "hooks" ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+              Retry hooks ({hooksBlocked.map((h) => h.label).join(", ")})
             </Button>
           )}
           {!last && (
             <Button
-              size="sm"
               variant="outline"
-              className="w-full sm:w-auto"
+              className="h-11 w-full justify-start gap-2 text-sm"
               disabled={!!busy}
               onClick={() => void act("publish")}
             >
-              {busy === "publish" && <Loader2Icon className="animate-spin" />}
+              {busy === "publish" ? <Loader2Icon className="animate-spin" /> : <UploadCloudIcon />}
               Publish v1
             </Button>
           )}
+          <Button
+            variant="ghost"
+            className="h-11 w-full justify-start gap-2 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive sm:col-span-2"
+            disabled={!!busy}
+            onClick={() => void deleteAd()}
+          >
+            {busy === "delete" ? <Loader2Icon className="animate-spin" /> : <Trash2Icon />}
+            Delete ad — removes the video + B-roll from the VPS (Frame.io stays)
+          </Button>
         </div>
         {ad.frameUrl && (
           <a
@@ -530,7 +590,7 @@ function AdCard({
           </div>
         )}
         {last && (
-          <Button size="sm" variant="ghost" disabled={notesBusy} onClick={() => void toggleNotes()}>
+          <Button variant="ghost" className="h-9 w-full justify-start gap-2 text-sm sm:w-auto" disabled={notesBusy} onClick={() => void toggleNotes()}>
             {notesBusy && <Loader2Icon className="animate-spin" />}
             {notes ? `Hide notes on ${last.v}` : `Notes on ${last.v}`}
           </Button>
@@ -591,6 +651,7 @@ function NewAdTab({
   const [queueing, setQueueing] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
+  const [videoModel, setVideoModel] = useState<VideoModel>("omni-1.2");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const files = useMemo(
@@ -725,6 +786,7 @@ function NewAdTab({
         editor,
         script,
         lines: ls,
+        videoModel,
       });
       setSubmittedId(r.id);
       setMessage(
@@ -750,6 +812,7 @@ function NewAdTab({
     setStyleName("");
     setMessage("");
     setProduct(PRODUCTS[0]);
+    setVideoModel("omni-1.2");
     setStyleFile("");
     setPreview(null);
     setLines([]);
@@ -807,6 +870,31 @@ function NewAdTab({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Video model</Label>
+              <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Video model">
+                {VIDEO_MODELS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={videoModel === m.id}
+                    onClick={() => setVideoModel(m.id)}
+                    className={cn(
+                      "rounded-xl border px-3 py-2.5 text-left transition-colors",
+                      videoModel === m.id
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-border text-muted-foreground hover:bg-muted/40"
+                    )}
+                  >
+                    <span className="block text-sm font-semibold">{m.label}</span>
+                    <span className="block text-xs">{m.sub}</span>
+                    <span className="mt-0.5 block text-[11px] leading-snug">{m.note}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-2">
