@@ -37,6 +37,8 @@ enum GenModel {
   NANO_BANANA_3
   /// Muse Zone generations (Meta Muse Video 2 on fal, 720p).
   MUSE_VIDEO_2
+  /// Alibaba Wan 4.0 (HappyWan on fal), 480p only.
+  WAN_4
 }
 
 enum JobType {

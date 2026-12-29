@@ -70,6 +70,7 @@ export type ModelSlug =
   | "gpt-image-2"
   | "kling-o3"
   | "seedance-2"
+  | "wan-4"
   | "veo-3";
 
 const url = z.url();
@@ -321,6 +322,60 @@ const seedance2: ModelDef = {
   costNote: "≈$0.30/s at 720p · ×0.6 with video refs (token-based; estimate)",
 };
 
+// ─── Wan 4.0 (Alibaba HappyWan, fal) — reference-to-video, 480p only ─────────
+// fal endpoint alibaba/happy-wan/reference-to-video: prompt + up to 50 image,
+// 10 video and 10 audio references, 2–45 s clips, native audio. Studio offers
+// only the 480p tier ($0.05/s) — 720p/1080p are deliberately not exposed.
+
+const WAN_ASPECT_RATIOS = ["adaptive", "9:16", "16:9", "4:3", "3:4", "1:1", "21:9"] as const;
+
+const wan4Schema = z.object({
+  prompt: z.string().trim().min(1, "Prompt is required").max(5000),
+  image_urls: urlArray.max(50).default([]),
+  video_urls: urlArray.max(10).default([]),
+  audio_urls: urlArray.max(10).default([]),
+  resolution: z.literal("480p").default("480p"),
+  duration: z.coerce.number().int().min(2).max(45).default(5),
+  aspect_ratio: z.enum(WAN_ASPECT_RATIOS).default("adaptive"),
+  audio: z.boolean().default(true),
+});
+
+const WAN_CENTS_PER_SECOND_480P = 5;
+
+const wan4: ModelDef = {
+  slug: "wan-4",
+  genModel: "WAN_4",
+  label: "Wan 4.0",
+  tagline: "Alibaba's HappyWan — up to 45s clips with native audio, up to 70 references, 480p",
+  type: "VIDEO",
+  promptRequired: true,
+  promptPlaceholder:
+    "Describe the shot. Cite references as @Image1, @Video1, @Audio1 (e.g. \"@Image1 walks through @Video2's set while @Audio1 plays\")…",
+  schema: wan4Schema as z.ZodType<ModelParams>,
+  fields: [
+    { kind: "select", name: "resolution", label: "Resolution", options: ["480p"] },
+    { kind: "number", name: "duration", label: "Duration (s)", min: 2, max: 45, help: "2–45 seconds" },
+    {
+      kind: "select",
+      name: "aspect_ratio",
+      label: "Aspect ratio",
+      options: WAN_ASPECT_RATIOS,
+      optionLabels: { adaptive: "adaptive (follows the references)", "16:9": "16:9 (Landscape)", "9:16": "9:16 (Portrait)" },
+    },
+    { kind: "switch", name: "audio", label: "Generate audio" },
+  ],
+  uploaders: [
+    { name: "image_urls", label: "Image references (@Image1…)", accept: "image/*", max: 50 },
+    { name: "video_urls", label: "Video references (@Video1…)", accept: "video/*", max: 10 },
+    { name: "audio_urls", label: "Audio references (@Audio1…)", accept: "audio/*", max: 10 },
+  ],
+  defaults: { resolution: "480p", duration: 5, aspect_ratio: "adaptive", audio: true },
+  resolveEndpoint: () => "alibaba/happy-wan/reference-to-video",
+  toFalInput: stripEmpty,
+  estimateCostCents: (params) => Math.round(Number(params.duration ?? 5) * WAN_CENTS_PER_SECOND_480P),
+  costNote: "$0.05/s at 480p · reference-video seconds are billed at the same rate",
+};
+
 // ─── Veo 3.1 Lite (Google, via omnirouter) — text/image-to-video, 720p ─────
 // Not on fal: submitted to omnirouter (lib/omnirouter.ts) with its own key.
 // Per the provider docs: always 8s, start/end frame supported, 720p fixed by
@@ -385,6 +440,7 @@ export const MODELS: Record<ModelSlug, ModelDef> = {
   "gpt-image-2": gptImage2,
   "kling-o3": klingO3,
   "seedance-2": seedance2,
+  "wan-4": wan4,
   "veo-3": veo3,
 };
 

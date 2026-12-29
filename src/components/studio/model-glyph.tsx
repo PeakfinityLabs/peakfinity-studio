@@ -69,6 +69,14 @@ const glyphs: Record<ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa" |
       <circle cx="12" cy="10.5" r="1.6" fill="currentColor" />
     </>
   ),
+  // Wan 4.0 — a wave (Wan) inside a film frame
+  "wan-4": (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M5.5 13.5c2-3.6 4-3.6 6 0s4 3.6 6 0" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="17.2" cy="8.4" r="1.2" fill="currentColor" />
+    </>
+  ),
   // Veo 3 — film frame with sound wave
   "veo-3": (
     <>
