@@ -661,6 +661,7 @@ function NewAdTab({
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [videoModel, setVideoModel] = useState<VideoModel>("omni-1.2");
+  const modelPicked = useRef(false); // manual choice wins over the comparison default
   const fileRef = useRef<HTMLInputElement>(null);
 
   const files = useMemo(
@@ -822,6 +823,7 @@ function NewAdTab({
     setMessage("");
     setProduct(PRODUCTS[0]);
     setVideoModel("omni-1.2");
+    modelPicked.current = false;
     setStyleFile("");
     setPreview(null);
     setLines([]);
@@ -854,7 +856,12 @@ function NewAdTab({
               <Textarea
                 id="factory-files"
                 value={filesText}
-                onChange={(e) => setFilesText(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setFilesText(v);
+                  // comparison ads default to Wan 4.0 (much better label/text consistency)
+                  if (!modelPicked.current) setVideoModel(/comparison/i.test(v) ? "wan-4" : "omni-1.2");
+                }}
                 placeholder={
                   "Video_J1210_Tincture_1A_9x16_Jonah_JonahAI\nVideo_J1210_Tincture_2A_9x16_Jonah_JonahAI\nVideo_J1210_Tincture_3A_9x16_Jonah_JonahAI"
                 }
@@ -890,7 +897,7 @@ function NewAdTab({
                     type="button"
                     role="radio"
                     aria-checked={videoModel === m.id}
-                    onClick={() => setVideoModel(m.id)}
+                    onClick={() => { modelPicked.current = true; setVideoModel(m.id); }}
                     className={cn(
                       "rounded-xl border px-3 py-2.5 text-left transition-colors",
                       videoModel === m.id
