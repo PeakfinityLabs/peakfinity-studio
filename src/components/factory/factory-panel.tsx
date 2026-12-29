@@ -120,6 +120,8 @@ type JobRow = {
 };
 type StyleRow = { id: string; name: string; file: string; url: string; created: string };
 type Line = { section?: string; speaker: string; who: string; line: string };
+type AvatarRow = { path: string; name: string; fileName: string };
+const MAX_AVATARS = 10;
 type QueueItem = {
   id: string;
   type?: string;
@@ -651,6 +653,9 @@ function NewAdTab({
   const [styleName, setStyleName] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [brief, setBrief] = useState("");
+  const [avatars, setAvatars] = useState<AvatarRow[]>([]);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const avatarRef = useRef<HTMLInputElement>(null);
   const [script, setScript] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [names, setNames] = useState<NamesResp | null>(null);
@@ -726,6 +731,31 @@ function NewAdTab({
     }
   };
 
+  const uploadAvatar = async (fs: File[]) => {
+    const room = MAX_AVATARS - avatars.length;
+    const picked = fs.filter((f) => f.type.startsWith("image/") || !isVideoFile(f.name)).slice(0, Math.max(0, room));
+    if (!picked.length) {
+      if (room <= 0) toast.error(`At most ${MAX_AVATARS} avatars.`);
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      for (const file of picked) {
+        const r = await fetchJson<{ path: string }>(
+          `${API}/upload?name=${encodeURIComponent(file.name)}`,
+          { method: "POST", headers: { "content-type": file.type || "application/octet-stream" }, body: file }
+        );
+        setAvatars((a) =>
+          a.length >= MAX_AVATARS ? a : [...a, { path: r.path, name: "", fileName: file.name }]
+        );
+      }
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
   const applyStyle = (s: StyleRow) => {
     if (s.file) {
       setStyleFile(s.file);
@@ -797,6 +827,7 @@ function NewAdTab({
         script,
         lines: ls,
         videoModel,
+        avatars: avatars.map((a) => ({ path: a.path, name: a.name.trim() })),
       });
       setSubmittedId(r.id);
       setMessage(
@@ -826,6 +857,7 @@ function NewAdTab({
     modelPicked.current = false;
     setStyleFile("");
     setPreview(null);
+    setAvatars([]);
     setLines([]);
     if (fileRef.current) fileRef.current.value = "";
   };
@@ -983,6 +1015,93 @@ function NewAdTab({
                 With a reference attached the AI always breaks the reference video down first and
                 edits to its structure (per the editing skills), then follows your script.
               </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="factory-avatars">Avatars — optional</Label>
+              <p className="text-xs text-muted-foreground">
+                The reference video above gives the frames / edit; these avatars are the people on
+                screen. Up to {MAX_AVATARS}. Leave empty to let the AI cast as usual.
+              </p>
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => avatarRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    avatarRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void uploadAvatar(Array.from(e.dataTransfer.files || []));
+                }}
+                className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-3 text-center transition-colors hover:bg-muted/30"
+              >
+                {avatarUploading ? (
+                  <Loader2Icon className="size-4 animate-spin text-muted-foreground" />
+                ) : (
+                  <UploadIcon className="size-4 text-muted-foreground" />
+                )}
+                <span className="text-sm text-muted-foreground">
+                  {avatarUploading
+                    ? "Uploading…"
+                    : avatars.length >= MAX_AVATARS
+                      ? `${MAX_AVATARS} avatars added`
+                      : "Click or drop avatar images"}
+                </span>
+                <input
+                  ref={avatarRef}
+                  id="factory-avatars"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    void uploadAvatar(Array.from(e.target.files || []));
+                    e.target.value = "";
+                  }}
+                />
+              </div>
+              {avatars.length > 0 && (
+                <div className="grid gap-2">
+                  {avatars.map((a, i) => (
+                    <div key={a.path} className="flex items-center gap-2.5 rounded-lg border p-1.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`${factoryUrl}/media/${encodeURI(a.path)}`}
+                        alt={a.name || `Avatar ${i + 1}`}
+                        className="size-11 shrink-0 rounded-md border object-cover"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="truncate text-[11px] text-muted-foreground">{a.fileName}</p>
+                        <Input
+                          value={a.name}
+                          onChange={(e) =>
+                            setAvatars((ls) =>
+                              ls.map((x, j) => (j === i ? { ...x, name: e.target.value } : x))
+                            )
+                          }
+                          placeholder={`Name / speaker (e.g. Sarah, Speaker ${i + 1})`}
+                          aria-label={`Avatar ${i + 1} name or speaker`}
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remove avatar ${i + 1}`}
+                        onClick={() => setAvatars((ls) => ls.filter((_, j) => j !== i))}
+                      >
+                        <XIcon className="size-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
