@@ -310,7 +310,7 @@ function AdCard({
     <Card ref={cardRef} className="gap-0 overflow-hidden py-0">
       <div className="flex">
         {/* 9:16 preview in a fixed narrow column — never stretches the card tall. */}
-        <div className="w-24 shrink-0 bg-black sm:w-[168px]">
+        <div className="w-24 shrink-0 bg-black sm:w-[176px] lg:w-[208px]">
           {ad.video ? (
             <video
               ref={videoRef}
@@ -436,7 +436,7 @@ function AdCard({
           </p>
         )}
         {/* Actions: big, full-width tap targets, grouped together. */}
-        <div className="grid gap-2 border-t pt-3 sm:grid-cols-2">
+        <div className="grid gap-2 border-t pt-3 sm:grid-cols-2 lg:grid-cols-3">
           {last && status !== "ready" && (
             <Button
               className="h-11 w-full justify-start gap-2 text-sm"
@@ -534,7 +534,7 @@ function AdCard({
           )}
           <Button
             variant="ghost"
-            className="h-11 w-full justify-start gap-2 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive sm:col-span-2"
+            className="h-11 w-full justify-start gap-2 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive sm:col-span-2 lg:col-span-3"
             disabled={!!busy}
             title="Removes the video + B-roll from the VPS. Frame.io is not touched."
             onClick={() => void deleteAd()}
@@ -1471,7 +1471,7 @@ export function FactoryPanel({
                   {activeQueue.length} submitted {activeQueue.length === 1 ? "job" : "jobs"}
                 </span>
               </div>
-              <div className="grid gap-4 xl:grid-cols-2">
+              <div className="grid gap-4">
                 {activeQueue.map((q) => {
                   const st = q.status ?? "queued";
                   const running = st === "queued" || st === "working";
@@ -1626,7 +1626,7 @@ export function FactoryPanel({
                   </Button>
                 </div>
                 {open.length > 0 && view !== "done" && (
-                  <div className="grid gap-4 xl:grid-cols-2">
+                  <div className="grid gap-4">
                     {open.map((ad) => (
                       <AdCard
                         key={ad.id}
@@ -1645,7 +1645,7 @@ export function FactoryPanel({
                     <p className="mb-2 px-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                       Completed — ready to launch
                     </p>
-                    <div className="grid gap-4 xl:grid-cols-2">
+                    <div className="grid gap-4">
                       {done.map((ad) => (
                         <AdCard
                           key={ad.id}
