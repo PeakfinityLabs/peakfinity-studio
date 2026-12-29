@@ -1370,7 +1370,21 @@ export function FactoryPanel({
 
   const running = jobs.filter((j) => j.status === "running").length;
   // Submitted jobs that don't have a board card yet: shown on the Board as "In production".
-  const activeQueue = queue.filter((q) => q.status !== "done");
+  // cancelled jobs are finished-with — never shown as "in production"
+  const activeQueue = queue.filter((q) => q.status !== "done" && q.status !== "cancelled");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const dismissJob = async (id: string) => {
+    if (!window.confirm("Remove this stopped job from the board? The ad itself is not touched.")) return;
+    setBusyId(id);
+    try {
+      await api.post("dismiss", { id });
+      await reload();
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   // Completed ads live in their own section; Open = everything still to review.
   const allAds = useMemo(() => Object.values(board).flat(), [board]);
@@ -1483,21 +1497,15 @@ export function FactoryPanel({
                         : "First video (1A)";
                   return (
                     <Card key={q.id} className="gap-0 overflow-hidden py-0">
-                      <div className="grid aspect-[9/16] max-h-[60vh] sm:max-h-[420px] place-items-center bg-muted/40 p-4 text-center">
-                        {running ? (
-                          <div className="space-y-2">
-                            <Loader2Icon className="mx-auto size-6 animate-spin text-muted-foreground" />
-                            <p className="text-xs text-muted-foreground">
-                              {st === "working"
-                                ? "AI worker is on it…"
-                                : "Queued for the AI worker…"}
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="text-xs text-destructive">No video produced</p>
-                        )}
-                      </div>
-                      <CardContent className="space-y-2 py-3.5">
+                      <div className="flex">
+                        <div className="grid w-24 shrink-0 place-items-center bg-muted/40 p-1 text-center sm:w-[132px] lg:w-[152px]">
+                          {running ? (
+                            <Loader2Icon className="size-6 animate-spin text-muted-foreground" />
+                          ) : (
+                            <p className="text-[11px] text-destructive">No video</p>
+                          )}
+                        </div>
+                        <CardContent className="min-w-0 flex-1 space-y-2 py-3.5">
                         <p className="text-sm leading-snug font-medium">{q.name || q.id}</p>
                         <div className="flex flex-wrap gap-1.5">
                           <Pill
@@ -1535,7 +1543,20 @@ export function FactoryPanel({
                             ↳ {f}
                           </p>
                         ))}
-                      </CardContent>
+                        {!running && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 justify-start gap-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            disabled={!!busyId}
+                            onClick={() => void dismissJob(q.id)}
+                          >
+                            <XIcon />
+                            Dismiss
+                          </Button>
+                        )}
+                        </CardContent>
+                      </div>
                     </Card>
                   );
                 })}

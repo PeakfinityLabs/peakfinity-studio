@@ -36,6 +36,7 @@ const ALLOWED = new Set([
   "download",
   "cancel",
   "delete",
+  "dismiss",
   "hook_link",
 ]);
 
