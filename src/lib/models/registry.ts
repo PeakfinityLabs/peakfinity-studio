@@ -371,7 +371,17 @@ const wan4: ModelDef = {
   ],
   defaults: { resolution: "480p", duration: 5, aspect_ratio: "adaptive", audio: true },
   resolveEndpoint: () => "alibaba/happy-wan/reference-to-video",
-  toFalInput: stripEmpty,
+  // fal's HappyWan input names its references reference_*_urls (Image 1 = first URL).
+  toFalInput: (params) =>
+    stripEmpty({
+      ...params,
+      reference_image_urls: params.image_urls,
+      reference_video_urls: params.video_urls,
+      reference_audio_urls: params.audio_urls,
+      image_urls: undefined,
+      video_urls: undefined,
+      audio_urls: undefined,
+    }),
   estimateCostCents: (params) => Math.round(Number(params.duration ?? 5) * WAN_CENTS_PER_SECOND_480P),
   costNote: "$0.05/s at 480p · reference-video seconds are billed at the same rate",
 };
