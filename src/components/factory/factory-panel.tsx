@@ -308,21 +308,26 @@ function AdCard({
 
   return (
     <Card ref={cardRef} className="gap-0 overflow-hidden py-0">
-      {ad.video ? (
-        <video
-          ref={videoRef}
-          src={`${factoryUrl}/media/${encodeURI(ad.video)}`}
-          poster={`${factoryUrl}/api/poster?v=${encodeURIComponent(ad.video)}`}
-          controls
-          preload="metadata"
-          className="aspect-[9/16] max-h-[60vh] sm:max-h-[420px] w-full bg-black object-contain"
-        />
-      ) : (
-        <div className="grid aspect-[9/16] max-h-[60vh] sm:max-h-[420px] place-items-center bg-muted/40 text-xs text-muted-foreground">
-          No render yet
+      <div className="flex">
+        {/* 9:16 preview in a fixed narrow column — never stretches the card tall. */}
+        <div className="w-24 shrink-0 bg-black sm:w-[168px]">
+          {ad.video ? (
+            <video
+              ref={videoRef}
+              src={`${factoryUrl}/media/${encodeURI(ad.video)}`}
+              poster={`${factoryUrl}/api/poster?v=${encodeURIComponent(ad.video)}`}
+              controls
+              preload="metadata"
+              playsInline
+              className="aspect-[9/16] w-full bg-black object-contain"
+            />
+          ) : (
+            <div className="grid aspect-[9/16] w-full place-items-center bg-muted/40 p-1 text-center text-[11px] text-muted-foreground">
+              No render yet
+            </div>
+          )}
         </div>
-      )}
-      <CardContent className="space-y-3 py-3.5">
+        <CardContent className="min-w-0 flex-1 space-y-3 py-3.5">
         <p className="text-sm leading-snug font-medium">{ad.title}</p>
         <div className="flex flex-wrap gap-1.5">
           <Pill tone={status === "ready" ? "live" : status === "revising" ? "warn" : "ring"}>
@@ -342,39 +347,9 @@ function AdCard({
           ))}
         </div>
         {hooks.length > 0 && (
-          <div className={cn("grid gap-3", hooks.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
+          <div className="grid gap-2">
             {hooks.map((h) => (
-              <div key={h.label} className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Pill tone={h.done ? "live" : h.status === "blocked" ? "bad" : "warn"}>
-                    Hook {h.label} {h.done ? "✓ done" : h.status === "blocked" ? "blocked" : "… making"}
-                  </Pill>
-                  {!h.done && (h.status === "queued" || h.status === "working") && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-xs"
-                      disabled={!!busy}
-                      onClick={() =>
-                        void lifecycle("cancel", () => `Cancelled hook ${h.label}`, {
-                          label: h.label,
-                        })
-                      }
-                    >
-                      Cancel
-                    </Button>
-                  )}
-                  {h.link?.url && (
-                    <a
-                      href={h.link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                    >
-                      Review {h.link.v ?? ""}
-                    </a>
-                  )}
-                </div>
+              <div key={h.label} className="flex items-center gap-2.5 rounded-lg border p-1.5">
                 {h.video ? (
                   <video
                     key={h.video}
@@ -383,28 +358,60 @@ function AdCard({
                     controls
                     preload="metadata"
                     playsInline
-                    className="aspect-[9/16] w-full rounded-md bg-black object-contain"
+                    className="aspect-[9/16] w-12 shrink-0 rounded-md bg-black object-contain sm:w-14"
                   />
                 ) : (
-                  <div className="grid aspect-[9/16] place-items-center rounded-md bg-muted/40 text-xs text-muted-foreground">
-                    No file yet
+                  <div className="grid aspect-[9/16] w-12 shrink-0 place-items-center rounded-md bg-muted/40 text-[9px] text-muted-foreground sm:w-14">
+                    —
                   </div>
                 )}
-                <Button
-                  variant="outline"
-                  className="h-9 w-full text-sm"
-                  disabled={!!busy || hooksRunning}
-                  onClick={() =>
-                    void lifecycle(
-                      "hooks",
-                      (r) =>
-                        `Revising hook ${h.label} (${String((r.files as string[]).length)} file)`,
-                      { labels: [h.label] }
-                    )
-                  }
-                >
-                  Revise hook {h.label}
-                </Button>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Pill tone={h.done ? "live" : h.status === "blocked" ? "bad" : "warn"}>
+                      Hook {h.label} {h.done ? "✓ done" : h.status === "blocked" ? "blocked" : "… making"}
+                    </Pill>
+                    {!h.done && (h.status === "queued" || h.status === "working") && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 px-2 text-xs"
+                        disabled={!!busy}
+                        onClick={() =>
+                          void lifecycle("cancel", () => `Cancelled hook ${h.label}`, {
+                            label: h.label,
+                          })
+                        }
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                    {h.link?.url && (
+                      <a
+                        href={h.link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                      >
+                        Review {h.link.v ?? ""}
+                      </a>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="h-8 w-full justify-start text-xs"
+                    disabled={!!busy || hooksRunning}
+                    onClick={() =>
+                      void lifecycle(
+                        "hooks",
+                        (r) =>
+                          `Revising hook ${h.label} (${String((r.files as string[]).length)} file)`,
+                        { labels: [h.label] }
+                      )
+                    }
+                  >
+                    Revise hook {h.label}
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
@@ -529,10 +536,11 @@ function AdCard({
             variant="ghost"
             className="h-11 w-full justify-start gap-2 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive sm:col-span-2"
             disabled={!!busy}
+            title="Removes the video + B-roll from the VPS. Frame.io is not touched."
             onClick={() => void deleteAd()}
           >
             {busy === "delete" ? <Loader2Icon className="animate-spin" /> : <Trash2Icon />}
-            Delete ad — removes the video + B-roll from the VPS (Frame.io stays)
+            Delete ad (VPS only)
           </Button>
         </div>
         {ad.frameUrl && (
@@ -615,7 +623,8 @@ function AdCard({
             )}
           </div>
         )}
-      </CardContent>
+        </CardContent>
+      </div>
     </Card>
   );
 }
@@ -1462,7 +1471,7 @@ export function FactoryPanel({
                   {activeQueue.length} submitted {activeQueue.length === 1 ? "job" : "jobs"}
                 </span>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 xl:grid-cols-2">
                 {activeQueue.map((q) => {
                   const st = q.status ?? "queued";
                   const running = st === "queued" || st === "working";
@@ -1617,7 +1626,7 @@ export function FactoryPanel({
                   </Button>
                 </div>
                 {open.length > 0 && view !== "done" && (
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid gap-4 xl:grid-cols-2">
                     {open.map((ad) => (
                       <AdCard
                         key={ad.id}
@@ -1636,7 +1645,7 @@ export function FactoryPanel({
                     <p className="mb-2 px-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
                       Completed — ready to launch
                     </p>
-                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid gap-4 xl:grid-cols-2">
                       {done.map((ad) => (
                         <AdCard
                           key={ad.id}
