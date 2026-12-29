@@ -62,7 +62,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
-const PRODUCTS = ["HealthyBlood — Enhanced Support (liver)", "HealthyBlood — Cholesterol Support"];
+const PRODUCTS = ["HealthyBlood — Cholesterol Support", "HealthyBlood — Enhanced Support (liver)"];
 
 /** Video generators an ad can be made with (sent as videoModel to the factory). */
 const VIDEO_MODELS = [
