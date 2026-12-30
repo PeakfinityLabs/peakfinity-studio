@@ -69,6 +69,7 @@ export type ModelSlug =
   | "nano-banana-3"
   | "gpt-image-2"
   | "kling-o3"
+  | "kling-4-5"
   | "seedance-2"
   | "wan-4"
   | "veo-3";
@@ -248,6 +249,49 @@ const klingO3: ModelDef = {
     return Math.round(seconds * rate);
   },
   costNote: "$0.084/s (audio off) · $0.112/s (audio on)",
+};
+
+// ─── Kling 4.5 (Kuaishou) — via omnirouter (api.webinhour.com) ───────────────
+// Kling 4.5 preview: 480p or 1080p, 4–45 s, text-to-video or a first (and last)
+// frame. $0.0725/s at 480p, $0.1952/s at 1080p. Replaces Kling O3 (fal) — keep
+// the key in Admin → API keys (KLING_API_KEY).
+
+const KLING45_RESOLUTIONS = ["480p", "1080p"] as const;
+
+const kling45Schema = z.object({
+  prompt: z.string().trim().min(1, "Prompt is required").max(2500),
+  image_url: url.optional(),
+  end_image_url: url.optional(),
+  duration: z.coerce.number().int().min(4).max(45).default(5),
+  resolution: z.enum(KLING45_RESOLUTIONS).default("1080p"),
+});
+
+const KLING45_CENTS_PER_SECOND: Record<string, number> = { "480p": 7.25, "1080p": 19.52 };
+
+const kling45: ModelDef = {
+  slug: "kling-4-5",
+  genModel: "KLING_4_5",
+  label: "Kling 4.5",
+  tagline: "Kuaishou's Kling 4.5 — 4–45 s clips at 480p / 1080p, text or first frame",
+  type: "VIDEO",
+  promptRequired: true,
+  promptPlaceholder: "Describe the shot, motion and camera…",
+  schema: kling45Schema as z.ZodType<ModelParams>,
+  fields: [
+    { kind: "select", name: "resolution", label: "Resolution", options: [...KLING45_RESOLUTIONS] },
+    { kind: "number", name: "duration", label: "Duration (s)", min: 4, max: 45, help: "4–45 seconds" },
+  ],
+  uploaders: [
+    { name: "image_url", label: "Start frame (optional)", accept: "image/*", max: 1, single: true },
+    { name: "end_image_url", label: "End frame (optional — needs a start frame)", accept: "image/*", max: 1, single: true },
+  ],
+  defaults: { resolution: "1080p", duration: 5 },
+  resolveEndpoint: () => "omnirouter/kling-4-5-ph",
+  toFalInput: stripEmpty,
+  estimateCostCents: (params) =>
+    Math.round(Number(params.duration ?? 5) * (KLING45_CENTS_PER_SECOND[String(params.resolution)] ?? 19.52)),
+  costNote: "$0.073/s at 480p · $0.195/s at 1080p",
+  provider: "omnirouter",
 };
 
 // ─── Seedance 2.0 (ByteDance) — reference-to-video ──────────────────────────
@@ -449,6 +493,7 @@ export const MODELS: Record<ModelSlug, ModelDef> = {
   "nano-banana-3": nanoBanana3,
   "gpt-image-2": gptImage2,
   "kling-o3": klingO3,
+  "kling-4-5": kling45,
   "seedance-2": seedance2,
   "wan-4": wan4,
   "veo-3": veo3,

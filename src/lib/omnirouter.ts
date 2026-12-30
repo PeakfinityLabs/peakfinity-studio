@@ -21,12 +21,14 @@ export const OMNIROUTER_MODELS = {
   "omni-flash": { secret: "OMNI_FLASH_API_KEY" as SecretName, label: "Omni Flash 1.1" },
   "omni-flash-1-2": { secret: "OMNI_FLASH_1_2_API_KEY" as SecretName, label: "Omni Flash 1.2" },
   "omni-flash-1-2-vp": { secret: "OMNI_FLASH_1_2_API_KEY" as SecretName, label: "Omni Flash 1.2 VP" },
+  "kling-4-5-ph": { secret: "KLING_API_KEY" as SecretName, label: "Kling 4.5" },
 } as const;
 export type OmnirouterModel = keyof typeof OMNIROUTER_MODELS;
 
 export type OmnirouterInput = {
   prompt: string;
-  aspect_ratio: "landscape" | "portrait";
+  aspect_ratio?: "landscape" | "portrait";
+  resolution?: string;
   /** Not allowed with reference_video_url (the window sets the length). */
   duration_sec?: number;
   start_image_url?: string;

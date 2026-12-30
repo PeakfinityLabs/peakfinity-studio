@@ -41,6 +41,8 @@ const MODEL_NOTES: Record<ModelSlug, string> = {
     "Model: GPT Image 2. Strong at on-image text — spell out any text verbatim in double quotes with its placement.",
   "kling-o3":
     "Model: Kling O3 image-to-video. The clip starts from the uploaded frame; describe motion and camera FROM that frame — do not re-describe the frame's static contents.",
+  "kling-4-5":
+    "Model: Kling 4.5 text/image-to-video. Describe the action and camera simply; if a start frame is present, describe motion FROM it rather than re-describing the frame.",
   "seedance-2":
     "Model: Seedance 2.0 reference-to-video. Preserve any @Image/@Video/@Audio references the editor used (same numbering), embedded naturally in the action; never invent new ones.",
   "wan-4":
@@ -53,6 +55,7 @@ export const OPTIMIZER_TEMPLATES: Record<ModelSlug, string> = {
   "nano-banana-3": `${SHARED_RULES}\n${IMAGE_RULES}\n${MODEL_NOTES["nano-banana-3"]}`,
   "gpt-image-2": `${SHARED_RULES}\n${IMAGE_RULES}\n${MODEL_NOTES["gpt-image-2"]}`,
   "kling-o3": `${SHARED_RULES}\n${VIDEO_RULES}\n${MODEL_NOTES["kling-o3"]}`,
+  "kling-4-5": `${SHARED_RULES}\n${VIDEO_RULES}\n${MODEL_NOTES["kling-4-5"]}`,
   "seedance-2": `${SHARED_RULES}\n${VIDEO_RULES}\n${MODEL_NOTES["seedance-2"]}`,
   "wan-4": `${SHARED_RULES}\n${VIDEO_RULES}\n${MODEL_NOTES["wan-4"]}`,
   "veo-3": `${SHARED_RULES}\n${VIDEO_RULES}\n${MODEL_NOTES["veo-3"]}`,

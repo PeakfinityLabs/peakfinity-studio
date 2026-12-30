@@ -19,7 +19,8 @@ export type SecretName =
   | "OMNI_FLASH_1_2_API_KEY"
   | "MWAPI_API_KEY"
   | "REVANA_API_KEY"
-  | "GEMINI_API_KEY";
+  | "GEMINI_API_KEY"
+  | "KLING_API_KEY";
 
 export const SECRET_CATALOG: { name: SecretName; label: string; help: string }[] = [
   { name: "FAL_KEY", label: "fal.ai", help: "Image & video generation (GPT Image, Kling, Seedance)" },
@@ -32,6 +33,7 @@ export const SECRET_CATALOG: { name: SecretName; label: string; help: string }[]
   { name: "REVANA_API_KEY", label: "Revana (Server 3)", help: "Server 3 — Nano Banana 3, Omni 1.1 / 1.2 and Veo 3.1 Lite via api.revana.si" },
   { name: "MWAPI_API_KEY", label: "MWAPI (Claude)", help: "Overlay Studio planner — Claude Sonnet via api.mwapi.dev" },
   { name: "GEMINI_API_KEY", label: "Gemini (Video QA)", help: "Video QA watch + listen pass — Gemini 4 Neon via omnirouter.li" },
+  { name: "KLING_API_KEY", label: "Kling 4.5 (omnirouter)", help: "Kling 4.5 studio model — api.webinhour.com" },
 ];
 
 const CATALOG_NAMES = new Set(SECRET_CATALOG.map((s) => s.name));

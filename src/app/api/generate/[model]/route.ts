@@ -173,7 +173,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ model: 
     try {
       const submitted = await submitJob(modelFromEndpoint(endpoint), {
         prompt: String(modelParams.prompt),
-        aspect_ratio: toAspect(modelParams.aspect_ratio),
+        ...(typeof modelParams.aspect_ratio === "string"
+          ? { aspect_ratio: toAspect(modelParams.aspect_ratio) }
+          : {}),
+        ...(typeof modelParams.resolution === "string"
+          ? { resolution: modelParams.resolution }
+          : {}),
         duration_sec: Number(modelParams.duration),
         ...(typeof modelParams.image_url === "string"
           ? { start_image_url: modelParams.image_url }

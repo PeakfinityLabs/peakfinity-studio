@@ -23,6 +23,8 @@ enum GenModel {
   NANO_BANANA_2
   GPT_IMAGE_2
   KLING_O3
+  /// Kling 4.5 (omnirouter), 4–45 s, 480p / 1080p, text or first frame.
+  KLING_4_5
   SEEDANCE_2
   /// Re-voice an existing generation: TTS with a library voice + Kling lip-sync.
   KLING_LIPSYNC

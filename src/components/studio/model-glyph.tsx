@@ -52,6 +52,14 @@ const glyphs: Record<ModelSlug | "omni-zone" | "muse-zone" | "overlays" | "qa" |
       <path d="M12.5 15.5l2-2.2 2 2.2 1.5-1.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
     </>
   ),
+  // Kling 4.5 — play triangle in motion (same family mark), narrower frame
+  "kling-4-5": (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M10 9.5l5 2.5-5 2.5z" fill="currentColor" />
+      <path d="M6.5 8.5h3M6.5 12h3M6.5 15.5h3" stroke="currentColor" strokeWidth="1.2" opacity="0.5" />
+    </>
+  ),
   // Kling O3 — play triangle in motion
   "kling-o3": (
     <>
