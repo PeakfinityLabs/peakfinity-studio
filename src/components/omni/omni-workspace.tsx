@@ -75,7 +75,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 /** Server 3 (Revana) 720p price in dollars — mirrors revanaCostCents in lib/server3.ts. */
-const revanaPrice = (v: OmniVersion, s: number) => (v === "1.1" ? Math.round(s * 3.5 + 18) : Math.round(s * 7.2)) / 100;
+const revanaPrice = (_v: OmniVersion, s: number) => Math.round(s * 7.2) / 100;
 
 export function OmniWorkspace({
   projectId,
@@ -105,8 +105,8 @@ export function OmniWorkspace({
   const [duration, setDuration] = useState<string>("8");
   // Server 1 = main, Server 2 = backup. Remembered per browser so editors don't re-pick it.
   const [server, setServer] = useState<"1" | "2" | "3">("1");
-  // Omni model version: 1.1 (existing credits, default), 1.2, 1.2 VP. Remembered per browser.
-  const [version, setVersion] = useState<OmniVersion>("1.1");
+  // Omni model version: 1.2 (default) or 1.2 VP. Remembered per browser.
+  const [version, setVersion] = useState<OmniVersion>("1.2");
   useEffect(() => {
     const savedServer = localStorage.getItem("omni-server");
     if (savedServer === "2" || savedServer === "3") setServer(savedServer);
@@ -119,9 +119,8 @@ export function OmniWorkspace({
   const modePills = useSlidingPill(OMNI_MODES.indexOf(mode), modeHover, project !== null);
   // 1.2 only runs on Server 1; drop back to 10s if the model goes back to 1.1.
   useEffect(() => {
-    if (version !== "1.1" && server === "2") setServer("1");
+    if (server === "2") setServer("1");
     if (version === "1.2vp" && server === "3") setServer("1");
-    if (version === "1.1" && !(durations as readonly string[]).includes(duration)) setDuration("10");
   }, [version, server, durations, duration]);
   const [avatarIds, setAvatarIds] = useState<string[]>([]);
   const [ingredients, setIngredients] = useState<string[]>([]);
@@ -1212,12 +1211,12 @@ export function OmniWorkspace({
                         type="button"
                         role="radio"
                         aria-checked={server === s}
-                        disabled={(s === "2" && version !== "1.1") || (s === "3" && version === "1.2vp")}
+                        disabled={s === "2" || (s === "3" && version === "1.2vp")}
                         title={
-                          s === "2" && version !== "1.1"
-                            ? "Server 2 runs Omni 1.1 only"
+                          s === "2"
+                            ? "Server 2 (Omni 1.1) is retired — use Server 1 or 3"
                             : s === "3" && version === "1.2vp"
-                              ? "Server 3 runs Omni 1.1 and 1.2"
+                              ? "Server 3 runs Omni 1.2"
                               : undefined
                         }
                         onClick={() => {
@@ -1262,9 +1261,7 @@ export function OmniWorkspace({
               {missing ??
                 (mode === "edit" || mode === "extend"
                   ? `${OMNI_VERSION_INFO[version].label} · edits the last 10s of the clip`
-                  : server === "2"
-                    ? `Omni Flash 1.1 on fal · $0.10/s ($${(Number(duration) * 0.1).toFixed(2)} for ${duration}s)`
-                    : server === "3"
+                  : server === "3"
                       ? `${OMNI_VERSION_INFO[version].label} on Revana · $${revanaPrice(version, Number(duration)).toFixed(2)} for ${duration}s`
                     : `${OMNI_VERSION_INFO[version].label} · $${(omniCostCents(version, Number(duration)) / 100).toFixed(2)} for ${duration}s`) }
             </p>

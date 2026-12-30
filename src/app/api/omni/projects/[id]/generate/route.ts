@@ -23,7 +23,6 @@ export const runtime = "nodejs";
 
 /** Omni version → omnirouter model id. */
 const OMNI_MODEL_ID = {
-  "1.1": "omni-flash",
   "1.2": "omni-flash-1-2",
   "1.2vp": "omni-flash-1-2-vp",
 } as const;
@@ -189,11 +188,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       // Revana: one request shape for every mode; media must be public https.
       if (rest.model === "1.2vp") {
         return NextResponse.json(
-          { error: "Server 3 runs Omni 1.1 and 1.2 (not 1.2 VP)." },
+          { error: "Server 3 runs Omni 1.2 (not 1.2 VP)." },
           { status: 400 }
         );
       }
-      const model = REVANA_MODELS[rest.model === "1.1" ? "omni-1.1" : "omni-1.2"];
+      const model = REVANA_MODELS["omni-1.2"];
       const input: Record<string, unknown> = {
         prompt: rest.prompt,
         aspect_ratio: rest.aspect_ratio,
@@ -216,19 +215,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       costCents = revanaCostCents(model, seconds);
       remoteId = await submitRevana(model, input);
     } else if (rest.server === "2") {
-      if (rest.model !== "1.1") {
-        return NextResponse.json(
-          { error: "Omni 1.2 runs on Server 1 only — set the server to Server 1." },
-          { status: 400 }
-        );
-      }
-      const req2 = falOmni(falReq!);
-      if (req2.input.duration) seconds = Number(req2.input.duration);
-      endpoint = req2.endpoint;
-      costCents = seconds * FAL_OMNI_CENTS_PER_SECOND;
-      remoteId = (
-        await fal.queue.submit(endpoint, { input: req2.input, webhookUrl: falWebhookUrl() })
-      ).request_id;
+      // Server 2 ran Omni Flash 1.1 on fal (retired) — Omni 1.2 runs on Server 1.
+      return NextResponse.json(
+        { error: "Server 2 is retired (it ran Omni 1.1) — set the server to Server 1." },
+        { status: 400 }
+      );
     } else {
       remoteId = (await submitJob(OMNI_MODEL_ID[rest.model], providerInput)).id;
     }

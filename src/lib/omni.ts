@@ -4,24 +4,21 @@ import { z } from "zod";
 // Extend clips, named avatars for character consistency, timeline stitching).
 // Client-safe: shared by the workspace UI and the API routes.
 //
-// Generations run on Omni Flash 1.1 via omnirouter (lib/omnirouter.ts), 720p.
+// Generations run on Omni Flash 1.2 via omnirouter (lib/omnirouter.ts), 720p.
 
-export const OMNI_ENDPOINT = "omnirouter/omni-flash";
 
 // ─── Model versions ──────────────────────────────────────────────────────────
-// 1.1 = existing credits. 1.2 = newer, 3–15s, $0.35/s. 1.2 VP = same model
-// billed a flat $0.32 per request regardless of length — cheapest for long clips.
-export const OMNI_VERSIONS = ["1.1", "1.2", "1.2vp"] as const;
+// 1.2 = 3–15s, $0.35/s. 1.2 VP = same model billed a flat $0.32 per request
+// regardless of length — cheapest for long clips. (Omni Flash 1.1 was retired.)
+export const OMNI_VERSIONS = ["1.2", "1.2vp"] as const;
 export type OmniVersion = (typeof OMNI_VERSIONS)[number];
 
 export const OMNI_VERSION_INFO: Record<OmniVersion, { label: string; help: string }> = {
-  "1.1": { label: "Omni 1.1", help: "Existing credits · up to 10s · $0.02/s" },
   "1.2": { label: "Omni 1.2", help: "Up to 15s · $0.035/s (4s ≈ $0.14, 15s ≈ $0.53)" },
   "1.2vp": { label: "Omni 1.2 VP", help: "Up to 15s · flat $0.32 per clip — cheapest past ~9s" },
 };
 
 const OMNI_ENDPOINTS: Record<OmniVersion, string> = {
-  "1.1": OMNI_ENDPOINT,
   "1.2": "omnirouter/omni-flash-1-2",
   "1.2vp": "omnirouter/omni-flash-1-2-vp",
 };
@@ -31,8 +28,7 @@ export const omniEndpoint = (version: OmniVersion) => OMNI_ENDPOINTS[version];
 export const OMNI_DURATIONS = ["4", "6", "8", "10"] as const;
 export const OMNI_DURATIONS_12 = ["4", "6", "8", "10", "12", "15"] as const;
 export const OMNI_ALL_DURATIONS = ["4", "6", "8", "10", "12", "15"] as const;
-export const omniDurations = (version: OmniVersion): readonly string[] =>
-  version === "1.1" ? OMNI_DURATIONS : OMNI_DURATIONS_12;
+export const omniDurations = (_version: OmniVersion): readonly string[] => OMNI_DURATIONS_12;
 
 /**
  * Pre-submit cost estimate. The provider's own `cost` replaces it once the job
@@ -40,7 +36,6 @@ export const omniDurations = (version: OmniVersion): readonly string[] =>
  * measured 1.2 = $0.14 for 4s (3.5¢/s), 1.2 VP = $0.32 flat.
  */
 export function omniCostCents(version: OmniVersion, seconds: number): number {
-  if (version === "1.1") return seconds * OMNI_CENTS_PER_SECOND;
   if (version === "1.2vp") return 32;
   return Math.round(seconds * 3.5);
 }
@@ -88,8 +83,8 @@ export const omniGenerateSchema = z
     prompt: z.string().trim().min(1, "Prompt is required").max(5000),
     aspect_ratio: z.enum(OMNI_ASPECT_RATIOS).default("9:16"),
     duration: z.enum(OMNI_ALL_DURATIONS).default("8"),
-    /** Omni model version — 1.1 (existing credits), 1.2, or 1.2 VP. */
-    model: z.enum(OMNI_VERSIONS).default("1.1"),
+    /** Omni model version — 1.2 or 1.2 VP. */
+    model: z.enum(OMNI_VERSIONS).default("1.2"),
     resolution: z.enum(OMNI_RESOLUTIONS).default("720p"),
     /** Server 1 = omnirouter, 2 = Omni 1.1 on fal (lib/server2.ts), 3 = Revana (lib/server3.ts). */
     server: z.enum(["1", "2", "3"]).default("1"),
@@ -109,10 +104,6 @@ export const omniGenerateSchema = z
     if (p.mode === "extend" && !p.source_clip_id) issue("Pick the clip to extend");
     if (p.mode === "create" && p.image_urls.length + p.avatar_ids.length > MAX_REFERENCE_IMAGES) {
       issue(`Avatars + ingredients can total at most ${MAX_REFERENCE_IMAGES} images`);
-    }
-    // 1.1 stops at 10s; 12s/15s need 1.2.
-    if (p.model === "1.1" && !(OMNI_DURATIONS as readonly string[]).includes(p.duration)) {
-      issue("Omni 1.1 goes up to 10s — switch the model to 1.2 for longer clips");
     }
   });
 
